@@ -131,7 +131,7 @@ This mounts your local Hermes skills directory read-only into the container at `
 CORPUS_SOURCE=s3 AWS_REGION=us-east-1 docker compose up --build
 ```
 
-Note that `docker:start` still regenerates the local corpus on boot; with `CORPUS_SOURCE=s3` the browser gets the S3 copy instead of the regenerated local one (see below). The container does not mount `~/.aws`, so use env credentials (or an instance/task role) inside Docker. Never commit a `.env` file (it is gitignored).
+Note that `docker:start` still regenerates the local corpus on boot; with `CORPUS_SOURCE=s3` the browser gets the S3 copy instead of the regenerated local one (see below). The container does not mount `~/.aws`, so use env credentials (or an instance/task role) inside Docker. Never commit a `.env` file (it is gitignored). Credentials are supplied at runtime only: `.env` and common credential files (`.aws`, `*.pem`, `credentials`) are excluded from the Docker build context via `.dockerignore`, so they are never copied into the image.
 
 ## Available scripts
 
@@ -170,6 +170,7 @@ Credentials always come from the AWS SDK default provider chain (env vars, `AWS_
 - `CORPUS_S3_ENDPOINT` — optional custom endpoint for LocalStack/MinIO (enables path-style addressing)
 - `CORPUS_SOURCE=s3` — make the server serve `/data/skills-corpus.json` from S3 `latest/skills-corpus.json`
 - `CORPUS_CACHE_TTL_SECONDS` — in-memory cache for the S3 response (default `60`, `0` disables)
+- `CORPUS_S3_TIMEOUT_MS` — deadline in milliseconds for the whole S3 fetch including reading the body (default `10000`); on expiry the request is aborted, the shared in-flight request is cleared so the next request retries, and the route returns `502` (or the local fallback)
 - `CORPUS_S3_FALLBACK_LOCAL=true` — serve the local `data/skills-corpus.json` if S3 fails (otherwise the server returns a `502` JSON error)
 
 Empty values are treated as unset.

@@ -13,27 +13,80 @@ export function parseTtlMs(value, defaultSeconds = DEFAULT_TTL_SECONDS) {
   return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : defaultSeconds * 1000;
 }
 
+export const DEFAULT_TIMEOUT_MS = 10_000;
+
+/** Positive milliseconds from env (empty/invalid/non-positive => default). */
+export function parseTimeoutMs(value, defaultMs = DEFAULT_TIMEOUT_MS) {
+  if (value === undefined || value === null || String(value).trim() === '') return defaultMs;
+  const ms = Number(value);
+  return Number.isFinite(ms) && ms > 0 ? ms : defaultMs;
+}
+
+export class CorpusTimeoutError extends Error {
+  constructor(timeoutMs) {
+    super(`S3 corpus fetch timed out after ${timeoutMs}ms`);
+    this.name = 'CorpusTimeoutError';
+  }
+}
+
+/**
+ * Run `run(signal)` under a deadline covering the whole operation (including
+ * body consumption). On expiry the signal is aborted and the result rejects
+ * with CorpusTimeoutError even if `run` ignores the signal and never settles.
+ * The timer is always cleared once the result settles.
+ */
+function withDeadline(run, timeoutMs, setTimeoutFn, clearTimeoutFn) {
+  const controller = new AbortController();
+  let timer;
+  const expired = new Promise((_, reject) => {
+    timer = setTimeoutFn(() => {
+      const error = new CorpusTimeoutError(timeoutMs);
+      controller.abort(error);
+      reject(error);
+    }, timeoutMs);
+  });
+  const work = (async () => run(controller.signal))();
+  work.catch(() => {}); // a late failure after the deadline must not be unhandled
+  return Promise.race([work, expired]).finally(() => clearTimeoutFn(timer));
+}
+
 /**
  * @param {object} options
- * @param {{ fetchLatest: () => Promise<{ body: Buffer|string }> }} options.store
+ * @param {{ fetchLatest: (options?: { signal?: AbortSignal }) => Promise<{ body: Buffer|string }> }} options.store
  * @param {number} [options.ttlMs] cache lifetime; 0 disables caching
+ * @param {number} [options.timeoutMs] deadline for the whole S3 fetch incl. body read (default 10000)
  * @param {() => number} [options.now] millisecond clock (injectable)
  * @param {string} [options.fallbackLocalPath] local file served when S3 fails
+ * @param {typeof setTimeout} [options.setTimeoutFn] injectable timer (tests)
+ * @param {typeof clearTimeout} [options.clearTimeoutFn] injectable timer clear (tests)
  */
-export function createCorpusRouteHandler({ store, ttlMs = DEFAULT_TTL_SECONDS * 1000, now = Date.now, fallbackLocalPath }) {
+export function createCorpusRouteHandler({
+  store,
+  ttlMs = DEFAULT_TTL_SECONDS * 1000,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  now = Date.now,
+  fallbackLocalPath,
+  setTimeoutFn = setTimeout,
+  clearTimeoutFn = clearTimeout,
+}) {
   let cached = null; // { body, expiresAt }
   let inflight = null;
+  const deadlineMs = parseTimeoutMs(timeoutMs);
 
-  async function load() {
-    const { body } = await store.fetchLatest();
+  async function load(signal) {
+    const { body } = await store.fetchLatest({ signal });
     return Buffer.isBuffer(body) ? body : Buffer.from(body);
   }
 
   async function getFromS3() {
     if (cached && now() < cached.expiresAt) return { body: cached.body, source: 's3-cache' };
-    inflight ??= load().finally(() => {
-      inflight = null;
-    });
+    if (!inflight) {
+      const request = withDeadline(load, deadlineMs, setTimeoutFn, clearTimeoutFn).finally(() => {
+        // Always release the shared promise (success, failure or timeout) so later requests retry.
+        if (inflight === request) inflight = null;
+      });
+      inflight = request;
+    }
     const body = await inflight;
     if (ttlMs > 0) cached = { body, expiresAt: now() + ttlMs };
     return { body, source: 's3' };
@@ -84,6 +137,7 @@ export async function createCorpusRouteFromEnv(env, { localPath }) {
   return createCorpusRouteHandler({
     store,
     ttlMs: parseTtlMs(env.CORPUS_CACHE_TTL_SECONDS),
+    timeoutMs: parseTimeoutMs(env.CORPUS_S3_TIMEOUT_MS),
     fallbackLocalPath: fallback ? localPath : undefined,
   });
 }

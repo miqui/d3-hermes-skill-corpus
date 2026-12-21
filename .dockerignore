@@ -4,3 +4,14 @@ dist
 .gitignore
 README.md
 npm-debug.log*
+
+# Secrets: credentials are supplied at runtime (env vars / compose), never baked into the image.
+.env
+.env.*
+!.env.example
+.aws
+.aws/
+*.pem
+*.key
+credentials
+credentials.*

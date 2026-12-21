@@ -6,14 +6,19 @@ import path from 'node:path';
 export function makeCorpus(skillCount = 3, overrides = {}) {
   const skills = Array.from({ length: skillCount }, (_, index) => ({
     id: `cat/skill-${index}`,
+    slug: `skill-${index}`,
     name: `skill-${index}`,
+    path: `cat/skill-${index}`,
+    categoryPath: ['cat'],
+    tags: [],
+    relatedSkills: [],
   }));
   return {
     generatedAt: '2026-12-21T15:00:00.000Z',
     sourceRoot: '/fake/skills',
     stats: { skillCount, nodeCount: skillCount + 1, maxDepth: 2 },
     skills,
-    tree: { name: 'skills', children: [] },
+    tree: { id: 'root', name: 'skills', type: 'root', path: '.', children: [] },
     ...overrides,
   };
 }

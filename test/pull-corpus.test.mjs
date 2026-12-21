@@ -38,6 +38,28 @@ async function pull(args = [], extra = {}) {
 const exists = (file) => fs.access(file).then(() => true, () => false);
 
 describe('runPull', () => {
+  it('rejects a structurally malformed corpus and leaves the existing output untouched', async () => {
+    await fs.mkdir(path.dirname(output), { recursive: true });
+    await fs.writeFile(output, 'previous good content');
+    const bad = makeCorpus(2);
+    bad.skills[0] = null;
+    s3Mock.on(GetObjectCommand).resolves({ Body: sdkBody(Buffer.from(corpusText(bad))) });
+    const { code, io } = await pull();
+    assert.equal(code, 1);
+    assert.match(io.err.join('\n'), /skills\[0\] must be an object/);
+    assert.equal(await fs.readFile(output, 'utf8'), 'previous good content');
+    assert.deepEqual(await fs.readdir(path.dirname(output)), ['skills-corpus.json']);
+  });
+
+  it('does not create the output file when the downloaded corpus is malformed', async () => {
+    const bad = makeCorpus(2);
+    bad.skills[1].tags = 'not-an-array';
+    s3Mock.on(GetObjectCommand).resolves({ Body: sdkBody(Buffer.from(corpusText(bad))) });
+    const { code, io } = await pull();
+    assert.equal(code, 1);
+    assert.match(io.err.join('\n'), /skills\[1\]\.tags must be an array of strings/);
+    assert.equal(await exists(output), false);
+  });
   it('downloads latest, verifies sha256 and writes the file', async () => {
     const body = Buffer.from(corpusText(makeCorpus(5)));
     s3Mock.on(GetObjectCommand).resolves({ Body: sdkBody(body), Metadata: { sha256: sha256Hex(body) } });

@@ -6,7 +6,7 @@ import express from 'express';
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import { createCorpusStore, sha256Hex } from '../scripts/lib/s3-corpus-store.mjs';
-import { createCorpusRouteHandler, parseTtlMs } from '../server/corpus-route.mjs';
+import { createCorpusRouteHandler, parseTimeoutMs, parseTtlMs } from '../server/corpus-route.mjs';
 import { awsError, makeTempDir, sdkBody } from './helpers.mjs';
 
 const ROUTE = '/data/skills-corpus.json';
@@ -174,6 +174,128 @@ describe('createCorpusRouteHandler', () => {
     } finally {
       s3Mock.restore();
     }
+  });
+});
+
+describe('S3 fetch deadline', () => {
+  const TIMEOUT = 40;
+  const hangingStore = () => {
+    const store = {
+      calls: 0,
+      signals: [],
+      fetchLatest({ signal } = {}) {
+        store.calls += 1;
+        store.signals.push(signal);
+        return new Promise(() => {}); // never settles, ignores the signal
+      },
+    };
+    return store;
+  };
+  const localPath = () => path.join(dir, 'data', 'skills-corpus.json');
+
+  it('returns 502 within the deadline when the fetch never resolves, and aborts the signal', async () => {
+    const store = hangingStore();
+    const url = await start(createCorpusRouteHandler({ store, timeoutMs: TIMEOUT }));
+    const started = Date.now();
+    const response = await fetch(url);
+    assert.equal(response.status, 502);
+    assert.ok(Date.now() - started < 2_000);
+    assert.match((await response.json()).detail, /timed out after 40ms/);
+    assert.equal(store.signals[0].aborted, true);
+  });
+
+  it('returns 502 when the S3 body stream never ends (real store, abort signal honored)', async () => {
+    const sendOptions = [];
+    const neverEnding = { [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }) };
+    const client = {
+      send: async (_cmd, options) => (sendOptions.push(options), { Body: neverEnding }),
+    };
+    const store = createCorpusStore({ client, bucket: 'b' });
+    const url = await start(createCorpusRouteHandler({ store, timeoutMs: TIMEOUT }));
+    const response = await fetch(url);
+    assert.equal(response.status, 502);
+    assert.match((await response.json()).detail, /timed out/);
+    assert.equal(sendOptions[0].abortSignal.aborted, true);
+  });
+
+  it('serves the local fallback after a timeout when the fallback flag is set', async () => {
+    const url = await start(
+      createCorpusRouteHandler({ store: hangingStore(), timeoutMs: TIMEOUT, fallbackLocalPath: localPath() }),
+    );
+    const response = await fetch(url);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('x-corpus-source'), 'local-fallback');
+    assert.equal(await response.text(), localCorpus);
+  });
+
+  it('clears the shared in-flight promise on timeout so the next request retries', async () => {
+    const store = hangingStore();
+    const url = await start(createCorpusRouteHandler({ store, timeoutMs: TIMEOUT }));
+    assert.equal((await fetch(url)).status, 502);
+    assert.equal(store.calls, 1);
+
+    // Same store now recovers: a stale hung promise would make this fail/hang.
+    store.fetchLatest = async () => {
+      store.calls += 1;
+      return { body: Buffer.from(s3Corpus) };
+    };
+    const retry = await fetch(url);
+    assert.equal(retry.status, 200);
+    assert.equal(await retry.text(), s3Corpus);
+    assert.equal(store.calls, 2);
+  });
+
+  it('concurrent requests during a hang share one fetch and all time out together', async () => {
+    const store = hangingStore();
+    const url = await start(createCorpusRouteHandler({ store, timeoutMs: TIMEOUT }));
+    const responses = await Promise.all([fetch(url), fetch(url), fetch(url)]);
+    assert.deepEqual(responses.map((r) => r.status), [502, 502, 502]);
+    assert.equal(store.calls, 1);
+  });
+
+  it('clears the timer on success and on failure (no dangling handles)', async () => {
+    const live = new Set();
+    const setTimeoutFn = (fn, ms) => {
+      const timer = setTimeout(fn, ms);
+      live.add(timer);
+      return timer;
+    };
+    const clearTimeoutFn = (timer) => {
+      live.delete(timer);
+      clearTimeout(timer);
+    };
+    const store = fakeStore();
+    const url = await start(
+      createCorpusRouteHandler({ store, ttlMs: 0, timeoutMs: 60_000, setTimeoutFn, clearTimeoutFn }),
+    );
+    assert.equal((await fetch(url)).status, 200);
+    assert.equal(live.size, 0);
+
+    store.failWith = new Error('boom');
+    assert.equal((await fetch(url)).status, 502);
+    assert.equal(live.size, 0);
+  });
+
+  it('passes the abort signal to the store on the happy path too', async () => {
+    let received;
+    const store = {
+      fetchLatest: async (options) => ((received = options), { body: Buffer.from(s3Corpus) }),
+    };
+    const url = await start(createCorpusRouteHandler({ store }));
+    await fetch(url);
+    assert.ok(received.signal instanceof AbortSignal);
+    assert.equal(received.signal.aborted, false);
+  });
+});
+
+describe('parseTimeoutMs', () => {
+  it('defaults to 10000ms; empty/invalid/non-positive are treated as unset', () => {
+    assert.equal(parseTimeoutMs(undefined), 10_000);
+    assert.equal(parseTimeoutMs(''), 10_000);
+    assert.equal(parseTimeoutMs('abc'), 10_000);
+    assert.equal(parseTimeoutMs('0'), 10_000);
+    assert.equal(parseTimeoutMs('-5'), 10_000);
+    assert.equal(parseTimeoutMs('250'), 250);
   });
 });
 

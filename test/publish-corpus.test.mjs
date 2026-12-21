@@ -119,6 +119,17 @@ describe('runPublish', () => {
     assert.equal(s3Mock.calls().length, 0);
   });
 
+  it('rejects structurally malformed corpora before any S3 call', async () => {
+    const malformed = path.join(dir, 'malformed.json');
+    const corpus = makeCorpus(2);
+    corpus.skills[1] = null;
+    await fs.writeFile(malformed, corpusText(corpus));
+    const result = await publish(['--input', malformed]);
+    assert.equal(result.code, 1);
+    assert.match(result.io.err.join('\n'), /skills\[1\] must be an object/);
+    assert.equal(s3Mock.calls().length, 0);
+  });
+
   it('maps NoSuchBucket', async () => {
     s3Mock.on(PutObjectCommand).rejects(awsError('NoSuchBucket'));
     const { code, io } = await publish(['--bucket', 'ghost']);

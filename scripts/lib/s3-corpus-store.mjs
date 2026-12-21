@@ -72,6 +72,98 @@ export function s3Uri(bucket, key) {
   return `s3://${bucket}/${key}`;
 }
 
+export const MAX_TREE_DEPTH = 100;
+const MAX_REPORTED_PROBLEMS = 10;
+const NODE_TYPES = ['root', 'group', 'skill'];
+
+const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isNonEmptyString = (value) => typeof value === 'string' && value.trim() !== '';
+const isStringArray = (value) => Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+/** Validate one tree node (and its descendants) in the shape src/types.ts calls CorpusNode. */
+function collectNodeProblems(node, where, depth, problems) {
+  if (!isPlainObject(node)) {
+    problems.push(`${where} must be an object`);
+    return;
+  }
+  if (typeof node.id !== 'string') problems.push(`${where}.id must be a string`);
+  if (typeof node.name !== 'string') problems.push(`${where}.name must be a string`);
+  if (!NODE_TYPES.includes(node.type)) {
+    problems.push(`${where}.type must be one of ${NODE_TYPES.join('|')}`);
+  }
+  if (node.skillId !== undefined && typeof node.skillId !== 'string') {
+    problems.push(`${where}.skillId must be a string when present`);
+  }
+  if (node.children === undefined) return;
+  if (!Array.isArray(node.children)) {
+    problems.push(`${where}.children must be an array when present`);
+    return;
+  }
+  if (depth >= MAX_TREE_DEPTH) {
+    if (node.children.length > 0) {
+      problems.push(`${where}.children exceeds the maximum tree depth of ${MAX_TREE_DEPTH}`);
+    }
+    return;
+  }
+  node.children.forEach((child, index) =>
+    collectNodeProblems(child, `${where}.children[${index}]`, depth + 1, problems),
+  );
+}
+
+/** Everything the explorer (src/App.tsx, src/components/*) dereferences, as a list of problems. */
+function collectCorpusProblems(corpus) {
+  const problems = [];
+  if (!isPlainObject(corpus)) return ['top-level value must be a JSON object'];
+
+  if (!Array.isArray(corpus.skills)) {
+    problems.push('"skills" must be an array');
+  } else {
+    const seenIds = new Map();
+    corpus.skills.forEach((skill, index) => {
+      const where = `skills[${index}]`;
+      if (!isPlainObject(skill)) {
+        problems.push(`${where} must be an object`);
+        return;
+      }
+      for (const field of ['id', 'name', 'slug', 'path']) {
+        if (!isNonEmptyString(skill[field])) problems.push(`${where}.${field} must be a non-empty string`);
+      }
+      // The explorer dereferences these unconditionally (tags spread, .join, .map); the generator always emits them.
+      for (const field of ['tags', 'relatedSkills', 'categoryPath']) {
+        if (!isStringArray(skill[field])) problems.push(`${where}.${field} must be an array of strings`);
+      }
+      // Rendered as text (with `||` fallbacks, so missing is safe, but a non-string would break rendering).
+      for (const field of ['description', 'author', 'version', 'summary', 'skillFile']) {
+        if (skill[field] !== undefined && typeof skill[field] !== 'string') {
+          problems.push(`${where}.${field} must be a string when present`);
+        }
+      }
+      if (isNonEmptyString(skill.id)) {
+        if (seenIds.has(skill.id)) {
+          problems.push(`${where}.id duplicates skills[${seenIds.get(skill.id)}].id (${JSON.stringify(skill.id)})`);
+        } else {
+          seenIds.set(skill.id, index);
+        }
+      }
+    });
+  }
+
+  if (!isPlainObject(corpus.tree)) {
+    problems.push('"tree" must be an object');
+  } else {
+    collectNodeProblems(corpus.tree, 'tree', 0, problems);
+  }
+
+  if (!isPlainObject(corpus.stats)) {
+    problems.push('"stats" must be an object');
+  } else if (Array.isArray(corpus.skills) && corpus.stats.skillCount !== corpus.skills.length) {
+    problems.push(
+      `stats.skillCount (${JSON.stringify(corpus.stats.skillCount)}) does not match skills.length (${corpus.skills.length})`,
+    );
+  }
+  return problems;
+}
+
 /**
  * Validate corpus JSON text/bytes. Returns { corpus, skillCount, generatedAt }
  * or throws CorpusStoreError listing everything that is wrong.
@@ -87,23 +179,11 @@ export function validateCorpus(body, label = 'corpus') {
     });
   }
 
-  const problems = [];
-  const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-  if (!isObject(corpus)) {
-    problems.push('top-level value must be a JSON object');
-  } else {
-    if (!Array.isArray(corpus.skills)) problems.push('"skills" must be an array');
-    if (!isObject(corpus.tree)) problems.push('"tree" must be an object');
-    if (!isObject(corpus.stats)) {
-      problems.push('"stats" must be an object');
-    } else if (Array.isArray(corpus.skills) && corpus.stats.skillCount !== corpus.skills.length) {
-      problems.push(
-        `stats.skillCount (${JSON.stringify(corpus.stats.skillCount)}) does not match skills.length (${corpus.skills.length})`,
-      );
-    }
-  }
+  const problems = collectCorpusProblems(corpus);
   if (problems.length > 0) {
-    throw new CorpusStoreError(`${label} failed validation: ${problems.join('; ')}.`, {
+    const shown = problems.slice(0, MAX_REPORTED_PROBLEMS);
+    const more = problems.length - shown.length;
+    throw new CorpusStoreError(`${label} failed validation: ${shown.join('; ')}${more > 0 ? `; ...and ${more} more` : ''}.`, {
       code: 'INVALID_CORPUS',
     });
   }
@@ -192,6 +272,17 @@ export function describeS3Error(error, { bucket, key, region, action = 'S3 reque
   return make(`${action} failed for ${target}: ${name}: ${error?.message || 'unknown error'}`, 'S3_ERROR');
 }
 
+/** Reject as soon as `signal` aborts, even if `promise` never settles. */
+function abortable(promise, signal) {
+  if (!signal) return promise;
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason ?? new Error('Aborted'));
+    if (signal.aborted) return onAbort();
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
+
 async function readBodyBytes(body) {
   if (!body) return Buffer.alloc(0);
   if (typeof body.transformToByteArray === 'function') {
@@ -213,9 +304,9 @@ export function createCorpusStore({ client, bucket = DEFAULT_BUCKET, region, now
     throw new CorpusStoreError('createCorpusStore requires an S3 client with a send() method.');
   }
 
-  async function send(command, key, action) {
+  async function send(command, key, action, signal) {
     try {
-      return await client.send(command);
+      return await (signal ? client.send(command, { abortSignal: signal }) : client.send(command));
     } catch (error) {
       throw describeS3Error(error, { bucket, key, region, action });
     }
@@ -262,10 +353,13 @@ export function createCorpusStore({ client, bucket = DEFAULT_BUCKET, region, now
     };
   }
 
-  /** Download an object; verifies sha256 against object metadata when present. */
-  async function getObject(key = LATEST_KEY) {
-    const response = await send(new GetObjectCommand({ Bucket: bucket, Key: key }), key, 'GetObject');
-    const body = await readBodyBytes(response.Body);
+  /**
+   * Download an object; verifies sha256 against object metadata when present.
+   * An optional `signal` aborts both the request and the body read.
+   */
+  async function getObject(key = LATEST_KEY, { signal } = {}) {
+    const response = await send(new GetObjectCommand({ Bucket: bucket, Key: key }), key, 'GetObject', signal);
+    const body = await abortable(readBodyBytes(response.Body), signal);
     const sha256 = sha256Hex(body);
     const metadata = response.Metadata || {};
     const expected = metadata.sha256;
@@ -287,7 +381,7 @@ export function createCorpusStore({ client, bucket = DEFAULT_BUCKET, region, now
     };
   }
 
-  const fetchLatest = () => getObject(LATEST_KEY);
+  const fetchLatest = (options) => getObject(LATEST_KEY, options);
 
   return { bucket, publish, head, getObject, fetchLatest };
 }

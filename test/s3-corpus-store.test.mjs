@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { Readable } from 'node:stream';
 import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
@@ -8,6 +11,7 @@ import {
   CorpusStoreError,
   DEFAULT_BUCKET,
   LATEST_KEY,
+  MAX_TREE_DEPTH,
   archiveKey,
   createCorpusStore,
   createS3Client,
@@ -21,6 +25,7 @@ import {
 import { awsError, corpusText, makeCorpus, sdkBody } from './helpers.mjs';
 
 const FIXED = new Date('2026-12-21T15:30:00.123Z');
+const REAL_CORPUS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data', 'skills-corpus.json');
 const s3Mock = mockClient(S3Client);
 
 beforeEach(() => s3Mock.reset());
@@ -94,6 +99,116 @@ describe('validateCorpus', () => {
   it('rejects missing skills / tree', () => {
     assert.throws(() => validateCorpus('{"stats":{"skillCount":0}}'), /"skills" must be an array.*"tree" must be an object/);
     assert.throws(() => validateCorpus('[]'), /must be a JSON object/);
+  });
+
+  it('accepts the real generated data/skills-corpus.json', async () => {
+    const real = await fs.readFile(REAL_CORPUS);
+    const result = validateCorpus(real);
+    assert.ok(result.skillCount > 0);
+  });
+
+  const reject = (mutate, pattern) => {
+    const corpus = makeCorpus(4);
+    mutate(corpus);
+    assert.throws(() => validateCorpus(corpusText(corpus)), pattern);
+  };
+
+  it('rejects malformed skill records and names the offending path', () => {
+    reject((c) => (c.skills[0] = null), /skills\[0\] must be an object/);
+    reject((c) => delete c.skills[3].id, /skills\[3\]\.id must be a non-empty string/);
+    reject((c) => (c.skills[1].name = ''), /skills\[1\]\.name must be a non-empty string/);
+    reject((c) => delete c.skills[2].path, /skills\[2\]\.path must be a non-empty string/);
+    reject((c) => (c.skills[2].tags = 'a,b'), /skills\[2\]\.tags must be an array of strings/);
+    reject((c) => (c.skills[2].tags = ['a', 5]), /skills\[2\]\.tags must be an array of strings/);
+    reject((c) => (c.skills[0].relatedSkills = {}), /skills\[0\]\.relatedSkills must be an array of strings/);
+  });
+
+  it('requires slug, tags, relatedSkills and categoryPath (explorer reads them unconditionally)', () => {
+    reject((c) => delete c.skills[1].tags, /skills\[1\]\.tags must be an array of strings/);
+    reject((c) => delete c.skills[2].relatedSkills, /skills\[2\]\.relatedSkills must be an array of strings/);
+    reject((c) => delete c.skills[3].slug, /skills\[3\]\.slug must be a non-empty string/);
+    reject((c) => (c.skills[0].slug = ''), /skills\[0\]\.slug must be a non-empty string/);
+    reject((c) => (c.skills[0].slug = 7), /skills\[0\]\.slug must be a non-empty string/);
+    reject((c) => delete c.skills[2].categoryPath, /skills\[2\]\.categoryPath must be an array of strings/);
+    reject((c) => (c.skills[1].description = { a: 1 }), /skills\[1\]\.description must be a string when present/);
+  });
+
+  it('rejects the exact explorer-crashing payload from review', () => {
+    assert.throws(
+      () => validateCorpus('{"skills":[null],"tree":{},"stats":{"skillCount":1}}'),
+      /skills\[0\] must be an object.*tree\.id must be a string/,
+    );
+  });
+
+  it('rejects duplicate skill ids', () => {
+    reject((c) => (c.skills[2].id = c.skills[0].id), /skills\[2\]\.id duplicates skills\[0\]\.id/);
+  });
+
+  it('rejects malformed nested tree nodes with their path', () => {
+    reject(
+      (c) => (c.tree.children = [{ id: 'g', name: 'g', type: 'group', children: [null] }]),
+      /tree\.children\[0\]\.children\[0\] must be an object/,
+    );
+    reject(
+      (c) => (c.tree.children = [{ id: 'g', name: 'g', type: 'group', children: [{ id: 1, name: 'x', type: 'skill' }] }]),
+      /tree\.children\[0\]\.children\[0\]\.id must be a string/,
+    );
+    reject((c) => (c.tree.children = [{ id: 'g', name: 'g', type: 'weird' }]), /tree\.children\[0\]\.type must be one of/);
+    reject((c) => (c.tree.children = 'nope'), /tree\.children must be an array when present/);
+  });
+
+  it('caps tree depth with a clear error', () => {
+    const corpus = makeCorpus(1);
+    let node = corpus.tree;
+    for (let i = 0; i < MAX_TREE_DEPTH + 5; i += 1) {
+      const child = { id: `n${i}`, name: `n${i}`, type: 'group', children: [] };
+      node.children.push(child);
+      node = child;
+    }
+    assert.throws(() => validateCorpus(corpusText(corpus)), /exceeds the maximum tree depth of 100/);
+  });
+
+  it('accepts a tree exactly at the maximum depth', () => {
+    const corpus = makeCorpus(1);
+    let node = corpus.tree;
+    for (let i = 0; i < MAX_TREE_DEPTH; i += 1) {
+      const child = { id: `n${i}`, name: `n${i}`, type: 'group', children: [] };
+      node.children.push(child);
+      node = child;
+    }
+    assert.equal(validateCorpus(corpusText(corpus)).skillCount, 1);
+  });
+
+  it('limits how many problems are listed', () => {
+    const corpus = makeCorpus(30);
+    corpus.skills.forEach((s) => delete s.id);
+    assert.throws(() => validateCorpus(corpusText(corpus)), /\.\.\.and \d+ more/);
+  });
+});
+
+describe('getObject deadline plumbing', () => {
+  it('passes the abort signal to client.send and aborts a never-ending body', async () => {
+    let sendOptions;
+    const never = new Promise(() => {});
+    const client = {
+      send: async (_command, options) => {
+        sendOptions = options;
+        return { Body: { transformToByteArray: () => never } };
+      },
+    };
+    const store = createCorpusStore({ client, bucket: 'b' });
+    const controller = new AbortController();
+    const pending = store.getObject(LATEST_KEY, { signal: controller.signal });
+    setTimeout(() => controller.abort(new Error('deadline hit')), 20);
+    await assert.rejects(pending, /deadline hit/);
+    assert.equal(sendOptions.abortSignal, controller.signal);
+  });
+
+  it('still calls client.send(command) with no options when no signal is given', async () => {
+    const args = [];
+    const client = { send: async (...a) => (args.push(a), { Body: Buffer.from('{}') }) };
+    await createCorpusStore({ client }).getObject();
+    assert.equal(args[0].length, 1);
   });
 });
 
