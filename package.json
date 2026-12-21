@@ -8,10 +8,14 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "corpus:generate": "node scripts/generate-corpus.mjs",
+    "corpus:publish": "node scripts/publish-corpus.mjs",
+    "corpus:pull": "node scripts/pull-corpus.mjs",
     "serve": "node server.mjs",
+    "test": "node --test \"test/**/*.test.mjs\"",
     "docker:start": "npm run corpus:generate -- --source /skills-ro --output /app/data/skills-corpus.json && npm run build && npm run serve"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1194.0",
     "d3": "^7.9.0",
     "dompurify": "^3.2.6",
     "express": "^4.21.2",
@@ -27,6 +31,7 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "aws-sdk-client-mock": "^4.1.0",
     "typescript": "^5.8.3",
     "vite": "^5.4.10"
   }
