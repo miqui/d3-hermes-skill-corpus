@@ -219,7 +219,7 @@ Empty values are treated as unset.
 
 ### Run manually
 
-> **Not yet verified against a real AWS account.** The commands that touch S3 below are covered only by unit tests with a mocked S3 client; the maintainer will verify them manually. Outputs shown for those commands are the format emitted by the code paths exercised in those tests (bucket/timestamps/counts will differ). The dry-run and `npm test` outputs are real captured runs.
+> **Publish and pull verified against real AWS on 2026-12-23** (`us-east-1`, 366 skills): the corpus was uploaded to `archive/` and `latest/`, then pulled back with a matching SHA-256. Serving the app from S3 (step 5) has not been verified against real AWS yet; it is covered by unit tests with a mocked S3 client. Timestamps, counts and checksums in the sample outputs will differ on your machine.
 
 1. Generate the corpus from `~/.hermes/skills`:
 
@@ -255,11 +255,11 @@ Empty values are treated as unset.
    npm run corpus:publish
    ```
 
-   Expected output (format only — not yet run against real AWS):
+   Expected output (from a real run, local path and checksum shortened):
 
    ```text
-   Validated /path/to/data/skills-corpus.json: 192 skills, 351845 bytes, sha256 d4458a92…
-   Uploaded s3://hermes-agent-skill-corpus/archive/20261221T153000Z/skills-corpus.json
+   Validated /path/to/data/skills-corpus.json: 366 skills, 4651432 bytes, sha256 474b484b…
+   Uploaded s3://hermes-agent-skill-corpus/archive/20261223T212423Z/skills-corpus.json
    Uploaded s3://hermes-agent-skill-corpus/latest/skills-corpus.json
    Latest corpus: s3://hermes-agent-skill-corpus/latest/skills-corpus.json
    ```
@@ -272,12 +272,12 @@ Empty values are treated as unset.
    npm run corpus:pull
    ```
 
-   Expected output (format only — not yet run against real AWS):
+   Expected output (from a real run, local path and checksum shortened):
 
    ```text
    Downloaded s3://hermes-agent-skill-corpus/latest/skills-corpus.json
-   Checksum OK (sha256 d4458a92…)
-   Wrote /path/to/data/skills-corpus.json: 192 skills, 351845 bytes
+   Checksum OK (sha256 474b484b…)
+   Wrote /path/to/data/skills-corpus.json: 366 skills, 4651432 bytes
    ```
 
    The file is written atomically (temp file + rename); a checksum mismatch or invalid JSON leaves the existing file untouched.
