@@ -7,10 +7,17 @@
 
 import { createHash } from 'node:crypto';
 import {
+  CreateBucketCommand,
+  GetBucketVersioningCommand,
   GetObjectCommand,
+  GetPublicAccessBlockCommand,
+  HeadBucketCommand,
   HeadObjectCommand,
+  PutBucketVersioningCommand,
   PutObjectCommand,
+  PutPublicAccessBlockCommand,
   S3Client,
+  waitUntilBucketExists,
 } from '@aws-sdk/client-s3';
 
 export const DEFAULT_BUCKET = 'hermes-agent-skill-corpus';
@@ -18,6 +25,12 @@ export const DEFAULT_REGION = 'us-east-1';
 export const CORPUS_FILE_NAME = 'skills-corpus.json';
 export const LATEST_KEY = `latest/${CORPUS_FILE_NAME}`;
 export const ARCHIVE_PREFIX = 'archive/';
+const PUBLIC_ACCESS_BLOCK = Object.freeze({
+  BlockPublicAcls: true,
+  IgnorePublicAcls: true,
+  BlockPublicPolicy: true,
+  RestrictPublicBuckets: true,
+});
 
 export class CorpusStoreError extends Error {
   constructor(message, { code = 'CORPUS_STORE_ERROR', cause } = {}) {
@@ -237,11 +250,19 @@ export function describeS3Error(error, { bucket, key, region, action = 'S3 reque
   const target = key ? s3Uri(bucket, key) : `s3://${bucket}`;
   const make = (message, code) => new CorpusStoreError(message, { code, cause: error });
 
-  if (name === 'NoSuchBucket') {
+  // A 404 without a key is about the bucket itself (HEAD responses carry no error code, only a status).
+  if (name === 'NoSuchBucket' || (!key && name === 'NotFound')) {
     return make(
       `Bucket "${bucket}" does not exist (or is in another region than ${region || DEFAULT_REGION}). ` +
-        'Create it (see README "S3 corpus storage") or point at another one with --bucket / CORPUS_S3_BUCKET.',
+        'Run "npm run corpus:publish" to create it, or point at another one with --bucket / CORPUS_S3_BUCKET.',
       'NO_SUCH_BUCKET',
+    );
+  }
+  if (name === 'BucketAlreadyExists') {
+    return make(
+      `Bucket name "${bucket}" is already taken by another AWS account. ` +
+        'Choose a different name with --bucket / CORPUS_S3_BUCKET.',
+      'BUCKET_NAME_TAKEN',
     );
   }
   if (name === 'NoSuchKey' || name === 'NotFound' || status === 404) {
@@ -271,7 +292,7 @@ export function describeS3Error(error, { bucket, key, region, action = 'S3 reque
   if (name === 'AccessDenied' || name === 'Forbidden' || status === 403) {
     return make(
       `Access denied for ${action} on ${target}. The IAM principal needs the permissions listed in ` +
-        'README "S3 corpus storage" (s3:PutObject / s3:GetObject / s3:ListBucket).',
+        'README "S3 corpus storage".',
       'ACCESS_DENIED',
     );
   }
@@ -322,6 +343,154 @@ export function createCorpusStore({ client, bucket = DEFAULT_BUCKET, region, now
     } catch (error) {
       throw describeS3Error(error, { bucket, key, region, action });
     }
+  }
+
+  /** Bucket-level call; errors are described against the bucket rather than an object. */
+  const sendBucket = (command, action) => send(command, undefined, action);
+
+  /**
+   * Run an optional setup step. Missing permissions, or an S3-compatible server
+   * without the feature, become a warning; every other error is thrown.
+   */
+  async function attempt(run, report, consequence) {
+    try {
+      return { ok: true, value: await run() };
+    } catch (error) {
+      const unsupported = error.cause?.name === 'NotImplemented' || error.cause?.$metadata?.httpStatusCode === 501;
+      if (error.code !== 'ACCESS_DENIED' && !unsupported) throw error;
+      report('warning', `${consequence} ${error.message}`);
+      return { ok: false };
+    }
+  }
+
+  /** @returns {Promise<'exists'|'missing'|'unknown'>} */
+  async function checkBucket(report) {
+    try {
+      await sendBucket(new HeadBucketCommand({ Bucket: bucket }), 'HeadBucket');
+      return 'exists';
+    } catch (error) {
+      if (error.code === 'NO_SUCH_BUCKET' || error.cause?.$metadata?.httpStatusCode === 404) return 'missing';
+      // HEAD errors have no body, so 400/403 cannot be told apart (no s3:ListBucket, expired token,
+      // someone else's bucket). Say so and carry on: the upload itself fails with the real reason.
+      const status = error.cause?.$metadata?.httpStatusCode;
+      if (error.code === 'ACCESS_DENIED' || status === 400) {
+        report('warning', `Could not check bucket "${bucket}", so its setup was skipped. ${error.message}`);
+        return 'unknown';
+      }
+      throw error;
+    }
+  }
+
+  /** @returns {Promise<boolean>} true if this call created the bucket */
+  async function createBucket(report) {
+    const targetRegion = region || DEFAULT_REGION;
+    const input = { Bucket: bucket };
+    // us-east-1 is the API default and is rejected as an explicit LocationConstraint.
+    if (targetRegion !== 'us-east-1') {
+      input.CreateBucketConfiguration = { LocationConstraint: targetRegion };
+    }
+    report('info', `Bucket "${bucket}" does not exist. Creating it in ${targetRegion}...`);
+    try {
+      await sendBucket(new CreateBucketCommand(input), 'CreateBucket');
+    } catch (error) {
+      if (error.cause?.name !== 'BucketAlreadyOwnedByYou') throw error;
+      report('info', `Bucket "${bucket}" was created by another run in the meantime; using it.`);
+      return false;
+    }
+    report('info', `Created bucket "${bucket}" in ${targetRegion}.`);
+    try {
+      await waitUntilBucketExists({ client, maxWaitTime: 60 }, { Bucket: bucket });
+    } catch (error) {
+      throw new CorpusStoreError(
+        `Bucket "${bucket}" was created but is not reachable yet. Run the command again to finish the setup.`,
+        { code: 'BUCKET_NOT_READY', cause: error },
+      );
+    }
+    return true;
+  }
+
+  async function ensurePublicAccessBlocked(created, report) {
+    const { ok, value: blocked } = await attempt(
+      async () => {
+        try {
+          const response = await sendBucket(new GetPublicAccessBlockCommand({ Bucket: bucket }), 'GetPublicAccessBlock');
+          const current = response.PublicAccessBlockConfiguration || {};
+          return Object.keys(PUBLIC_ACCESS_BLOCK).every((setting) => current[setting] === true);
+        } catch (error) {
+          if (error.cause?.name === 'NoSuchPublicAccessBlockConfiguration') return false;
+          throw error;
+        }
+      },
+      report,
+      `Could not confirm that bucket "${bucket}" blocks public access.`,
+    );
+    if (!ok || blocked) return;
+    if (!created) {
+      // Something else may rely on this bucket being public, so never change it behind the user's back.
+      // (AWS blocks public access at creation, so a half-finished run cannot leave a bucket open.)
+      report(
+        'warning',
+        `Bucket "${bucket}" does not block all public access. It already existed, so this was left unchanged. ` +
+          'The corpus contains full skill text: check that the bucket is private.',
+      );
+      return;
+    }
+    const result = await attempt(
+      () =>
+        sendBucket(
+          new PutPublicAccessBlockCommand({
+            Bucket: bucket,
+            PublicAccessBlockConfiguration: { ...PUBLIC_ACCESS_BLOCK },
+          }),
+          'PutPublicAccessBlock',
+        ),
+      report,
+      `Could not block public access on bucket "${bucket}".`,
+    );
+    if (result.ok) report('info', `Blocked public access on bucket "${bucket}".`);
+  }
+
+  async function ensureVersioning(report) {
+    const { ok, value: status } = await attempt(
+      async () =>
+        (await sendBucket(new GetBucketVersioningCommand({ Bucket: bucket }), 'GetBucketVersioning')).Status,
+      report,
+      `Could not check versioning on bucket "${bucket}".`,
+    );
+    if (!ok || status === 'Enabled') return;
+    if (status === 'Suspended') {
+      // Suspended means someone turned it off on purpose; a never-configured bucket has no status.
+      report('warning', `Versioning is suspended on bucket "${bucket}"; left unchanged. Overwritten copies of ${LATEST_KEY} may not be recoverable.`);
+      return;
+    }
+    const result = await attempt(
+      () =>
+        sendBucket(
+          new PutBucketVersioningCommand({ Bucket: bucket, VersioningConfiguration: { Status: 'Enabled' } }),
+          'PutBucketVersioning',
+        ),
+      report,
+      `Could not enable versioning on bucket "${bucket}".`,
+    );
+    if (result.ok) report('info', `Enabled versioning on bucket "${bucket}".`);
+  }
+
+  /**
+   * Make sure the bucket exists and is set up. Idempotent: each run compares the
+   * current state with the wanted one and changes only what is missing, so a run
+   * that failed halfway is completed by the next one. A bucket that is already
+   * set up gets read-only calls and no output.
+   * @param {(level: 'info'|'warning', message: string) => void} report called as each
+   *   change or skipped step happens, so nothing is lost if a later step throws
+   * @returns {Promise<{ created: boolean }>}
+   */
+  async function ensureBucket(report) {
+    const state = await checkBucket(report);
+    if (state === 'unknown') return { created: false };
+    const created = state === 'missing' && (await createBucket(report));
+    await ensurePublicAccessBlocked(created, report);
+    await ensureVersioning(report);
+    return { created };
   }
 
   async function putObject(key, bytes, metadata) {
@@ -395,5 +564,5 @@ export function createCorpusStore({ client, bucket = DEFAULT_BUCKET, region, now
 
   const fetchLatest = (options) => getObject(LATEST_KEY, options);
 
-  return { bucket, publish, head, getObject, fetchLatest };
+  return { bucket, ensureBucket, publish, head, getObject, fetchLatest };
 }

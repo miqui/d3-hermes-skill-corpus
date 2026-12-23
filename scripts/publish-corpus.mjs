@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Publish data/skills-corpus.json to S3 (latest/ + immutable archive/ copy).
+// Creates and sets up the bucket first if needed.
 //
 // Usage: node scripts/publish-corpus.mjs [--input FILE] [--bucket NAME] [--dry-run] [--no-archive]
 
@@ -25,6 +26,7 @@ export const USAGE = `Usage: npm run corpus:publish -- [options]
 
   --input FILE    corpus JSON to publish (default: data/skills-corpus.json)
   --bucket NAME   target bucket (default: $CORPUS_S3_BUCKET or hermes-agent-skill-corpus)
+                  created (private, versioned) if it does not exist
   --dry-run       validate and print what would be uploaded; makes no S3 calls
   --no-archive    only update latest/, skip the archive/<timestamp>/ copy
   -h, --help      show this help
@@ -98,10 +100,14 @@ export async function runPublish(argv, deps = {}) {
       stdout(`SHA-256: ${plan.sha256}`);
       stdout('Would upload:');
       for (const key of plan.keys) stdout(`  ${s3Uri(bucket, key)}`);
+      stdout('The bucket was not checked. A real publish creates it (private, versioned) if it does not exist.');
       return 0;
     }
 
     const store = createCorpusStore({ client: client ?? createS3Client(env), bucket, region, now });
+    await store.ensureBucket((level, message) =>
+      level === 'warning' ? stderr(`Warning: ${message}`) : stdout(message),
+    );
     const result = await store.publish({ body, archive });
     stdout(`Validated ${input}: ${result.skillCount} skills, ${result.bytes} bytes, sha256 ${result.sha256}`);
     for (const item of result.uploaded) stdout(`Uploaded ${item.uri}`);
