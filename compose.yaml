@@ -7,3 +7,11 @@ services:
       - ${HOME}/.hermes/skills:/skills-ro:ro
     environment:
       PORT: "4173"
+      # Optional S3 settings; all default to empty (= unset) and nothing is required.
+      AWS_REGION: ${AWS_REGION:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
+      CORPUS_SOURCE: ${CORPUS_SOURCE:-}
+      CORPUS_S3_BUCKET: ${CORPUS_S3_BUCKET:-}
+      CORPUS_S3_TIMEOUT_MS: ${CORPUS_S3_TIMEOUT_MS:-}

@@ -27,10 +27,19 @@ Phase 1 local-only MVP for exploring the Hermes skill corpus as an interactive D
 
 ```text
 .
+├── .env.example                  # optional S3 / AWS settings (placeholders only)
+├── .github/workflows/ci.yml      # PR + main: npm ci, npm test, npm run build
 ├── compose.yaml
 ├── data/skills-corpus.json
 ├── Dockerfile
-├── scripts/generate-corpus.mjs
+├── scripts/
+│   ├── generate-corpus.mjs
+│   ├── publish-corpus.mjs        # upload corpus to S3 (latest/ + archive/)
+│   ├── pull-corpus.mjs           # download corpus from S3
+│   └── lib/
+│       ├── atomic-write.mjs
+│       └── s3-corpus-store.mjs   # shared S3 store (injectable client)
+├── server/corpus-route.mjs       # optional S3-backed /data/skills-corpus.json handler
 ├── server.mjs
 ├── src/
 │   ├── components/
@@ -39,6 +48,7 @@ Phase 1 local-only MVP for exploring the Hermes skill corpus as an interactive D
 │   ├── main.tsx
 │   ├── styles.css
 │   └── types.ts
+├── test/                         # node:test + aws-sdk-client-mock
 └── README.md
 ```
 
@@ -111,14 +121,199 @@ docker compose up --build
 
 This mounts your local Hermes skills directory read-only into the container at `/skills-ro`, regenerates the corpus there, builds the frontend, and serves the app on `http://localhost:4173`.
 
+### Passing AWS settings to the container (optional)
+
+`compose.yaml` forwards these variables from your shell or a `.env` file (copy `.env.example`) using `${VAR:-}`, so none are required and unset ones are simply empty:
+
+`AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `CORPUS_SOURCE`, `CORPUS_S3_BUCKET`
+
+```bash
+CORPUS_SOURCE=s3 AWS_REGION=us-east-1 docker compose up --build
+```
+
+Note that `docker:start` still regenerates the local corpus on boot; with `CORPUS_SOURCE=s3` the browser gets the S3 copy instead of the regenerated local one (see below). The container does not mount `~/.aws`, so use env credentials (or an instance/task role) inside Docker. Never commit a `.env` file (it is gitignored). Credentials are supplied at runtime only: `.env` and common credential files (`.aws`, `*.pem`, `*.key`, `credentials`) are excluded at any depth from the Docker build context via `.dockerignore`, so they are never copied into the image.
+
 ## Available scripts
 
 - `npm run dev` — Vite dev server
 - `npm run build` — TypeScript check + production build
 - `npm run preview` — Vite preview server
 - `npm run corpus:generate` — generate `data/skills-corpus.json`
+- `npm run corpus:publish` — validate and upload the corpus to S3 (`latest/` + `archive/<timestamp>/`)
+- `npm run corpus:pull` — download the corpus from S3 into `data/skills-corpus.json`
 - `npm run serve` — serve the built app with Express
+- `npm test` — run the unit tests (`node --test`, no network or `~/.hermes/skills` needed)
 - `npm run docker:start` — container startup command
+
+## S3 corpus storage
+
+The latest corpus can be stored in S3 so other machines/containers can pull or serve it. It is **opt-in**: with nothing configured the app behaves exactly as before (static `data/` directory).
+
+### Bucket and key layout
+
+Default bucket: `hermes-agent-skill-corpus`
+
+```text
+s3://hermes-agent-skill-corpus/
+├── latest/skills-corpus.json                      # always the newest published corpus
+└── archive/20261221T153000Z/skills-corpus.json    # immutable history copy (UTC timestamp)
+```
+
+Every upload uses `ContentType: application/json`, `ServerSideEncryption: AES256`, and object metadata `sha256` (of the body), `skill-count`, and `generated-at`. `corpus:pull` and the server check `sha256` against the downloaded bytes when present. Publishing writes the archive copy first, then `latest/`.
+
+### Configuration
+
+Credentials always come from the AWS SDK default provider chain (env vars, `AWS_PROFILE`/SSO, shared config, instance/task role). They are never hardcoded or logged.
+
+- `CORPUS_S3_BUCKET` — bucket name (default `hermes-agent-skill-corpus`; `--bucket` flag wins)
+- `AWS_REGION` — region (default `us-east-1`)
+- `CORPUS_S3_ENDPOINT` — optional custom endpoint for LocalStack/MinIO (enables path-style addressing)
+- `CORPUS_SOURCE=s3` — make the server serve `/data/skills-corpus.json` from S3 `latest/skills-corpus.json`
+- `CORPUS_CACHE_TTL_SECONDS` — in-memory cache for the S3 response (default `60`, `0` disables)
+- `CORPUS_S3_TIMEOUT_MS` — deadline in milliseconds for the whole S3 fetch including reading the body (default `10000`); on expiry the request is aborted, the shared in-flight request is cleared so the next request retries, and the route returns `502` (or the local fallback)
+- `CORPUS_S3_FALLBACK_LOCAL=true` — serve the local `data/skills-corpus.json` if S3 fails (otherwise the server returns a `502` JSON error)
+
+Empty values are treated as unset.
+
+### Minimal IAM policy
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "PublishCorpus",
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": [
+        "arn:aws:s3:::hermes-agent-skill-corpus/latest/*",
+        "arn:aws:s3:::hermes-agent-skill-corpus/archive/*"
+      ]
+    },
+    {
+      "Sid": "ReadLatestCorpus",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::hermes-agent-skill-corpus/latest/*"
+    },
+    {
+      "Sid": "ListBucket",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::hermes-agent-skill-corpus"
+    }
+  ]
+}
+```
+
+- If bucket versioning is on, also allow `s3:GetObjectVersion` on `latest/*`.
+- To `corpus:pull --key archive/...` add `s3:GetObject` on `archive/*`.
+- Read-only consumers (the server, `corpus:pull`) only need the `ReadLatestCorpus` statement.
+
+### Bucket setup notes
+
+- Create the bucket in your chosen region and **block all public access** (the corpus contains skill bodies).
+- Enable **versioning** (extra protection against accidental overwrites of `latest/`).
+- Enable **default encryption** (SSE-S3 / AES256); uploads also request it explicitly.
+- Add a **lifecycle rule** on the `archive/` prefix (e.g. expire or move to Glacier after N days) so history does not grow forever.
+
+### Run manually
+
+> **Not yet verified against a real AWS account.** The commands that touch S3 below are covered only by unit tests with a mocked S3 client; the maintainer will verify them manually. Outputs shown for those commands are the format emitted by the code paths exercised in those tests (bucket/timestamps/counts will differ). The dry-run and `npm test` outputs are real captured runs.
+
+1. Generate the corpus from `~/.hermes/skills`:
+
+   ```bash
+   npm run corpus:generate
+   ```
+
+   Prints `Generated corpus with <N> skills at <repo>/data/skills-corpus.json` (not re-run while writing this section, to avoid overwriting the checked-in corpus).
+
+2. Validate and preview the upload without any S3 calls (zero AWS calls, no credentials needed):
+
+   ```bash
+   npm run corpus:publish -- --dry-run
+   ```
+
+   Expected output (real run against the checked-in corpus; the archive timestamp is the current UTC time):
+
+   ```text
+   [dry-run] Validation passed. No S3 calls were made.
+   Input:   /path/to/d3-hermes-skill-corpus/data/skills-corpus.json
+   Bucket:  hermes-agent-skill-corpus (region us-east-1)
+   Skills:  192 (generatedAt 2026-06-15T16:13:07.865Z)
+   Bytes:   351845
+   SHA-256: d4458a92b5630bcab6266019f2a1302f5575e4ed1214beb5165abf770b7de7e2
+   Would upload:
+     s3://hermes-agent-skill-corpus/archive/20261221T172651Z/skills-corpus.json
+     s3://hermes-agent-skill-corpus/latest/skills-corpus.json
+   ```
+
+3. Publish for real (flags: `--bucket NAME`, `--input FILE`, `--no-archive`):
+
+   ```bash
+   npm run corpus:publish
+   ```
+
+   Expected output (format only — not yet run against real AWS):
+
+   ```text
+   Validated /path/to/data/skills-corpus.json: 192 skills, 351845 bytes, sha256 d4458a92…
+   Uploaded s3://hermes-agent-skill-corpus/archive/20261221T153000Z/skills-corpus.json
+   Uploaded s3://hermes-agent-skill-corpus/latest/skills-corpus.json
+   Latest corpus: s3://hermes-agent-skill-corpus/latest/skills-corpus.json
+   ```
+
+   Failures exit non-zero with an actionable message on stderr (missing file, invalid JSON, `NoSuchBucket`, `AccessDenied`, missing credentials), e.g. `Error: Bucket "x" does not exist ...`.
+
+4. Pull the latest corpus back down (flags: `--bucket`, `--key`, `--output`):
+
+   ```bash
+   npm run corpus:pull
+   ```
+
+   Expected output (format only — not yet run against real AWS):
+
+   ```text
+   Downloaded s3://hermes-agent-skill-corpus/latest/skills-corpus.json
+   Checksum OK (sha256 d4458a92…)
+   Wrote /path/to/data/skills-corpus.json: 192 skills, 351845 bytes
+   ```
+
+   The file is written atomically (temp file + rename); a checksum mismatch or invalid JSON leaves the existing file untouched.
+
+5. Serve the app with the corpus coming from S3:
+
+   ```bash
+   npm run build
+   CORPUS_SOURCE=s3 npm run serve
+   ```
+
+   Expected output (format only — not yet run against real AWS):
+
+   ```text
+   Serving /data/skills-corpus.json from S3 (CORPUS_SOURCE=s3)
+   Hermes Skill Corpus Explorer listening on http://0.0.0.0:4173
+   ```
+
+   Responses carry an `X-Corpus-Source` header (`s3`, `s3-cache`, or `local-fallback`). If S3 fails and `CORPUS_S3_FALLBACK_LOCAL` is not `true`, the endpoint returns `502` with `{"error":"Failed to load corpus from S3","detail":"..."}`. (Verified locally without credentials: the 502 and the local-fallback paths both behave as described.)
+
+## Testing
+
+```bash
+npm test
+```
+
+Uses Node's built-in test runner plus `aws-sdk-client-mock`, so no network, AWS account, or `~/.hermes/skills` is needed. Only `test/**/*.test.mjs` is run (never `node_modules` or `dist`). Real output from the last run:
+
+```text
+# tests 58
+# suites 12
+# pass 58
+# fail 0
+```
+
+Coverage: key layout and timestamp format, `PutObject` parameters (bucket, content type, SSE, metadata, body sha256), validation failures, `--dry-run` making zero S3 calls, `--no-archive`, error mapping (`NoSuchBucket`, `AccessDenied`, missing credentials), pull checksum match/mismatch, atomic writes, and the server route (cache hit/miss/TTL expiry, 502 on S3 errors, local fallback). CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm test`, and `npm run build` on pull requests and pushes to `main`.
 
 ## Notes for Phase 1.1
 

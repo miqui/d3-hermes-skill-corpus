@@ -4,3 +4,14 @@ dist
 .gitignore
 README.md
 npm-debug.log*
+
+# Secrets: credentials are supplied at runtime (env vars / compose), never baked into the image.
+# `**/` matches at any depth, including the context root. The last matching rule wins.
+**/.env
+**/.env.*
+!.env.example
+**/.aws
+**/*.pem
+**/*.key
+**/credentials
+**/credentials.*
