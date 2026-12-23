@@ -131,7 +131,7 @@ This mounts your local Hermes skills directory read-only into the container at `
 CORPUS_SOURCE=s3 AWS_REGION=us-east-1 docker compose up --build
 ```
 
-Note that `docker:start` still regenerates the local corpus on boot; with `CORPUS_SOURCE=s3` the browser gets the S3 copy instead of the regenerated local one (see below). The container does not mount `~/.aws`, so use env credentials (or an instance/task role) inside Docker. Never commit a `.env` file (it is gitignored). Credentials are supplied at runtime only: `.env` and common credential files (`.aws`, `*.pem`, `credentials`) are excluded from the Docker build context via `.dockerignore`, so they are never copied into the image.
+Note that `docker:start` still regenerates the local corpus on boot; with `CORPUS_SOURCE=s3` the browser gets the S3 copy instead of the regenerated local one (see below). The container does not mount `~/.aws`, so use env credentials (or an instance/task role) inside Docker. Never commit a `.env` file (it is gitignored). Credentials are supplied at runtime only: `.env` and common credential files (`.aws`, `*.pem`, `*.key`, `credentials`) are excluded at any depth from the Docker build context via `.dockerignore`, so they are never copied into the image.
 
 ## Available scripts
 

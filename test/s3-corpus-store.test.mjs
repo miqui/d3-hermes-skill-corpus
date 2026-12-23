@@ -133,6 +133,17 @@ describe('validateCorpus', () => {
     reject((c) => (c.skills[1].description = { a: 1 }), /skills\[1\]\.description must be a string when present/);
   });
 
+  it('rejects wrongly typed values the explorer renders directly, but allows them to be missing', () => {
+    reject((c) => (c.skills[1].bodyMarkdown = 42), /skills\[1\]\.bodyMarkdown must be a string when present/);
+    reject((c) => (c.sourceRoot = {}), /"sourceRoot" must be a string when present/);
+    reject((c) => (c.stats.nodeCount = {}), /stats\.nodeCount must be a number when present/);
+    reject((c) => (c.stats.maxDepth = {}), /stats\.maxDepth must be a number when present/);
+
+    const corpus = makeCorpus(2, { stats: { skillCount: 2 } });
+    delete corpus.sourceRoot;
+    assert.equal(validateCorpus(corpusText(corpus)).skillCount, 2);
+  });
+
   it('rejects the exact explorer-crashing payload from review', () => {
     assert.throws(
       () => validateCorpus('{"skills":[null],"tree":{},"stats":{"skillCount":1}}'),

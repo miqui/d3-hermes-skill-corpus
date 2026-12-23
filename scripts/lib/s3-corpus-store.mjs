@@ -132,8 +132,8 @@ function collectCorpusProblems(corpus) {
       for (const field of ['tags', 'relatedSkills', 'categoryPath']) {
         if (!isStringArray(skill[field])) problems.push(`${where}.${field} must be an array of strings`);
       }
-      // Rendered as text (with `||` fallbacks, so missing is safe, but a non-string would break rendering).
-      for (const field of ['description', 'author', 'version', 'summary', 'skillFile']) {
+      // Rendered as text or markdown (missing is safe, but a non-string would break rendering).
+      for (const field of ['description', 'author', 'version', 'summary', 'skillFile', 'bodyMarkdown']) {
         if (skill[field] !== undefined && typeof skill[field] !== 'string') {
           problems.push(`${where}.${field} must be a string when present`);
         }
@@ -154,12 +154,24 @@ function collectCorpusProblems(corpus) {
     collectNodeProblems(corpus.tree, 'tree', 0, problems);
   }
 
+  // Rendered directly by the explorer header: missing is safe, an object would crash React.
+  if (corpus.sourceRoot !== undefined && typeof corpus.sourceRoot !== 'string') {
+    problems.push('"sourceRoot" must be a string when present');
+  }
+
   if (!isPlainObject(corpus.stats)) {
     problems.push('"stats" must be an object');
-  } else if (Array.isArray(corpus.skills) && corpus.stats.skillCount !== corpus.skills.length) {
-    problems.push(
-      `stats.skillCount (${JSON.stringify(corpus.stats.skillCount)}) does not match skills.length (${corpus.skills.length})`,
-    );
+  } else {
+    if (Array.isArray(corpus.skills) && corpus.stats.skillCount !== corpus.skills.length) {
+      problems.push(
+        `stats.skillCount (${JSON.stringify(corpus.stats.skillCount)}) does not match skills.length (${corpus.skills.length})`,
+      );
+    }
+    for (const field of ['nodeCount', 'maxDepth']) {
+      if (corpus.stats[field] !== undefined && typeof corpus.stats[field] !== 'number') {
+        problems.push(`stats.${field} must be a number when present`);
+      }
+    }
   }
   return problems;
 }
