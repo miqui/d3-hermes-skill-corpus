@@ -5,7 +5,13 @@ import path from 'node:path';
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  GetBucketVersioningCommand,
+  GetPublicAccessBlockCommand,
+  HeadBucketCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import { runPublish } from '../scripts/publish-corpus.mjs';
 import { awsError, corpusText, makeCorpus, makeIo, makeTempDir } from './helpers.mjs';
@@ -23,7 +29,21 @@ before(async () => {
   await fs.writeFile(input, corpusText(makeCorpus(3)));
 });
 after(() => fs.rm(dir, { recursive: true, force: true }));
-beforeEach(() => s3Mock.reset());
+/** Reset to a bucket that exists and is fully set up (see ensure-bucket.test.mjs for the rest). */
+function mockReadyBucket() {
+  s3Mock.reset();
+  s3Mock.on(HeadBucketCommand).resolves({});
+  s3Mock.on(GetPublicAccessBlockCommand).resolves({
+    PublicAccessBlockConfiguration: {
+      BlockPublicAcls: true,
+      IgnorePublicAcls: true,
+      BlockPublicPolicy: true,
+      RestrictPublicBuckets: true,
+    },
+  });
+  s3Mock.on(GetBucketVersioningCommand).resolves({ Status: 'Enabled' });
+}
+beforeEach(mockReadyBucket);
 afterEach(() => s3Mock.reset());
 
 function publish(args, extra = {}) {
@@ -56,7 +76,7 @@ describe('runPublish', () => {
     s3Mock.on(PutObjectCommand).resolves({});
     await publish(['--bucket', 'flag-bucket'], { env: { CORPUS_S3_BUCKET: 'env-bucket' } });
     assert.equal(s3Mock.commandCalls(PutObjectCommand)[0].args[0].input.Bucket, 'flag-bucket');
-    s3Mock.reset();
+    mockReadyBucket();
     s3Mock.on(PutObjectCommand).resolves({});
     await publish([], { env: { CORPUS_S3_BUCKET: 'env-bucket' } });
     assert.equal(s3Mock.commandCalls(PutObjectCommand)[0].args[0].input.Bucket, 'env-bucket');

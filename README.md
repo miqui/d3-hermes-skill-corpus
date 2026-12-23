@@ -207,14 +207,24 @@ Empty values are treated as unset.
 ```
 
 - If bucket versioning is on, also allow `s3:GetObjectVersion` on `latest/*`.
+- To let `corpus:publish` create and set up the bucket, also allow `s3:CreateBucket`, `s3:GetBucketPublicAccessBlock`, `s3:PutBucketPublicAccessBlock`, `s3:GetBucketVersioning` and `s3:PutBucketVersioning` on `arn:aws:s3:::hermes-agent-skill-corpus`. Without the last four, publishing still works but prints a warning for each check or change it had to skip.
 - To `corpus:pull --key archive/...` add `s3:GetObject` on `archive/*`.
 - Read-only consumers (the server, `corpus:pull`) only need the `ReadLatestCorpus` statement.
 
-### Bucket setup notes
+### Bucket setup
 
-- Create the bucket in your chosen region and **block all public access** (the corpus contains skill bodies).
-- Enable **versioning** (extra protection against accidental overwrites of `latest/`).
-- Enable **default encryption** (SSE-S3 / AES256); uploads also request it explicitly.
+`corpus:publish` sets up the bucket before uploading. This is idempotent: every run compares the bucket with the wanted state and changes only what is missing, so an interrupted setup is finished by the next publish. Each change is printed.
+
+- **Missing bucket:** created in `AWS_REGION` (default `us-east-1`). If it cannot be created (no permission, name taken by another account), the command exits `1` and uploads nothing. Check `--bucket` for typos, since a mistyped name creates a new bucket.
+- **Public access:** blocked on buckets it creates. A bucket that already existed is never changed, but you get a warning if it does not block all public access (the corpus contains skill bodies).
+- **Versioning:** enabled if it was never configured, including on a bucket that already existed. If it was suspended, it is left that way with a warning.
+- **Checks it is not allowed to make:** printed as `Warning: ...` on stderr, and the upload continues.
+
+`corpus:pull` and the server never create a bucket; they fail with an error if it is missing.
+
+Not automated:
+
+- **Default encryption**: new AWS buckets use SSE-S3 (AES256) already, and uploads also request it explicitly.
 - Add a **lifecycle rule** on the `archive/` prefix (e.g. expire or move to Glacier after N days) so history does not grow forever.
 
 ### Run manually
@@ -247,9 +257,10 @@ Empty values are treated as unset.
    Would upload:
      s3://hermes-agent-skill-corpus/archive/20261221T172651Z/skills-corpus.json
      s3://hermes-agent-skill-corpus/latest/skills-corpus.json
+   The bucket was not checked. A real publish creates it (private, versioned) if it does not exist.
    ```
 
-3. Publish for real (flags: `--bucket NAME`, `--input FILE`, `--no-archive`):
+3. Publish for real, creating the bucket if needed (flags: `--bucket NAME`, `--input FILE`, `--no-archive`):
 
    ```bash
    npm run corpus:publish
@@ -264,7 +275,7 @@ Empty values are treated as unset.
    Latest corpus: s3://hermes-agent-skill-corpus/latest/skills-corpus.json
    ```
 
-   Failures exit non-zero with an actionable message on stderr (missing file, invalid JSON, `NoSuchBucket`, `AccessDenied`, missing credentials), e.g. `Error: Bucket "x" does not exist ...`.
+   Failures exit non-zero with an actionable message on stderr (missing file, invalid JSON, a bucket that cannot be created, `AccessDenied`, missing credentials), e.g. `Error: Bucket name "x" is already taken by another AWS account. ...`.
 
 4. Pull the latest corpus back down (flags: `--bucket`, `--key`, `--output`):
 
@@ -307,13 +318,13 @@ npm test
 Uses Node's built-in test runner plus `aws-sdk-client-mock`, so no network, AWS account, or `~/.hermes/skills` is needed. Only `test/**/*.test.mjs` is run (never `node_modules` or `dist`). Real output from the last run:
 
 ```text
-# tests 58
-# suites 12
-# pass 58
+# tests 101
+# suites 18
+# pass 101
 # fail 0
 ```
 
-Coverage: key layout and timestamp format, `PutObject` parameters (bucket, content type, SSE, metadata, body sha256), validation failures, `--dry-run` making zero S3 calls, `--no-archive`, error mapping (`NoSuchBucket`, `AccessDenied`, missing credentials), pull checksum match/mismatch, atomic writes, and the server route (cache hit/miss/TTL expiry, 502 on S3 errors, local fallback). CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm test`, and `npm run build` on pull requests and pushes to `main`.
+Coverage: key layout and timestamp format, `PutObject` parameters (bucket, content type, SSE, metadata, body sha256), validation failures, `--dry-run` making zero S3 calls, `--no-archive`, error mapping (`NoSuchBucket`, `AccessDenied`, missing credentials), idempotent bucket setup (creation, repeat runs, recovery after a partial failure, warnings), pull checksum match/mismatch, atomic writes, and the server route (cache hit/miss/TTL expiry, 502 on S3 errors, local fallback). CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm test`, and `npm run build` on pull requests and pushes to `main`.
 
 ## Notes for Phase 1.1
 
