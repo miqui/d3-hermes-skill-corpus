@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { hierarchy, tree as d3Tree, type HierarchyNode } from 'd3';
 import { loadCorpus } from './lib/loadCorpus';
+import { buildRelatedLinks, findOverlaps } from './lib/skillRelations.mjs';
 import type { CorpusNode, DiagramType, RelatedSkillReference, SkillCorpus, SkillRecord, VisibleNode } from './types';
 import { CirclePackingView } from './components/CirclePackingView';
+import { EdgeBundleView } from './components/EdgeBundleView';
 import { ForceTreeView } from './components/ForceTreeView';
 import { TreeView } from './components/TreeView';
 import { SunburstView } from './components/SunburstView';
 import { DetailsPanel } from './components/DetailsPanel';
+import { MergeCandidates } from './components/MergeCandidates';
 
 function collectExpandedIds(node: CorpusNode, depth = 0, result = new Set<string>()) {
   if (depth === 0) {
@@ -113,6 +116,9 @@ function App() {
     return map;
   }, [corpus]);
 
+  const relatedLinks = useMemo(() => (corpus ? buildRelatedLinks(corpus.skills) : []), [corpus]);
+  const overlaps = useMemo(() => (corpus ? findOverlaps(corpus.skills) : []), [corpus]);
+
   const normalizedSearchTerm = useMemo(() => normalizeSearchTerm(searchTerm), [searchTerm]);
 
   const filteredSkills = useMemo(() => {
@@ -133,6 +139,12 @@ function App() {
 
     return next;
   }, [filteredSkillIds, selectedSkillId, normalizedSearchTerm]);
+
+  // Keep a pair when either side matches, so searching for one skill shows what it overlaps with.
+  const visibleOverlaps = useMemo(
+    () => overlaps.filter(({ source, target }) => filteredSkillIds.has(source) || filteredSkillIds.has(target)),
+    [filteredSkillIds, overlaps],
+  );
 
   const filteredTree = useMemo(() => {
     if (!corpus) return null;
@@ -287,7 +299,9 @@ function App() {
                   ? 'Search by skill name or tag, then scroll or pinch to zoom, drag to pan, click a category arc to zoom in, the center to zoom out, or a skill arc to inspect details.'
                   : diagramType === 'circle-pack'
                     ? 'Search by skill name or tag, then scroll or pinch to zoom, drag to pan, click a group circle to zoom in, click the background to zoom out, or click a skill circle to inspect details.'
-                    : 'Search by skill name or tag, then scroll or pinch to zoom, drag to pan, drag nodes to rearrange the layout, click folders to expand or collapse, or click skills to inspect details.'}
+                    : diagramType === 'edge-bundle'
+                      ? 'Skills sit around the ring by category, and curves join skills that relate to each other. Hover to preview links, click to select, scroll to zoom in on names, drag to pan.'
+                      : 'Search by skill name or tag, then scroll or pinch to zoom, drag to pan, drag nodes to rearrange the layout, click folders to expand or collapse, or click skills to inspect details.'}
             </p>
           </div>
 
@@ -320,6 +334,13 @@ function App() {
                 type="button"
               >
                 Force-directed tree
+              </button>
+              <button
+                className={diagramType === 'edge-bundle' ? 'active' : ''}
+                onClick={() => setDiagramType('edge-bundle')}
+                type="button"
+              >
+                Skill links
               </button>
             </div>
             <label className="search-field" htmlFor="skill-search">
@@ -361,6 +382,14 @@ function App() {
                 selectedSkillId={selectedSkillId}
                 tree={filteredTree}
               />
+            ) : diagramType === 'edge-bundle' ? (
+              <EdgeBundleView
+                onSelectSkill={handleSelectSkill}
+                overlaps={overlaps}
+                relatedLinks={relatedLinks}
+                selectedSkillId={selectedSkillId}
+                tree={filteredTree}
+              />
             ) : (
               <ForceTreeView
                 expandedIds={effectiveExpandedIds}
@@ -375,6 +404,13 @@ function App() {
               <p>No skills matched “{searchTerm}”. Try a different name or tag.</p>
             </div>
           )}
+
+          <MergeCandidates
+            onSelectSkill={handleSelectSkill}
+            overlaps={visibleOverlaps}
+            selectedSkillId={selectedSkillId}
+            skillsById={skillsById}
+          />
         </section>
 
         <DetailsPanel

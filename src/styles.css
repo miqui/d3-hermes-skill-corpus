@@ -215,6 +215,7 @@ input {
 
 .diagram-toggle {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   padding: 4px;
   border-radius: 12px;
@@ -244,7 +245,8 @@ input {
 
 .sunburst-wrapper,
 .circle-pack-wrapper,
-.force-tree-wrapper {
+.force-tree-wrapper,
+.edge-bundle-wrapper {
   position: relative;
   overflow: hidden;
   height: clamp(480px, 62vh, 720px);
@@ -427,7 +429,8 @@ input {
 
 .sunburst-tooltip,
 .circle-pack-tooltip,
-.force-tree-tooltip {
+.force-tree-tooltip,
+.edge-bundle-tooltip {
   position: absolute;
   top: 0;
   left: 0;
@@ -446,15 +449,228 @@ input {
 
 .sunburst-tooltip strong,
 .circle-pack-tooltip strong,
-.force-tree-tooltip strong {
+.force-tree-tooltip strong,
+.edge-bundle-tooltip strong {
   display: block;
   margin-bottom: 2px;
 }
 
 .sunburst-tooltip span,
 .circle-pack-tooltip span,
-.force-tree-tooltip span {
+.force-tree-tooltip span,
+.edge-bundle-tooltip span {
   color: #94a3b8;
+}
+
+/* Skill links (radial edge bundling) */
+.edge-bundle-wrapper {
+  --link-within: #338ced;
+  --link-across: #e76624;
+}
+
+.edge-bundle-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.edge-bundle-svg:active {
+  cursor: grabbing;
+}
+
+.edge-bundle-link {
+  fill: none;
+  stroke: var(--link-within);
+  stroke-width: 1;
+  stroke-opacity: 0.3;
+  vector-effect: non-scaling-stroke;
+}
+
+.edge-bundle-link.across {
+  stroke: var(--link-across);
+  stroke-opacity: 0.5;
+}
+
+.edge-bundle-links.overlap .edge-bundle-link {
+  stroke-width: 2;
+  stroke-opacity: 0.75;
+}
+
+.edge-bundle-links.focused .edge-bundle-link {
+  stroke-opacity: 0.1;
+}
+
+.edge-bundle-links.focused.overlap .edge-bundle-link {
+  stroke-opacity: 0.35;
+}
+
+.edge-bundle-links.focused .edge-bundle-link.active {
+  stroke-width: 2;
+  stroke-opacity: 1;
+}
+
+.edge-bundle-dot {
+  fill: #94a3b8;
+  stroke: #94a3b8;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.edge-bundle-dot.unlinked {
+  fill: transparent;
+}
+
+.edge-bundle-dot.neighbor {
+  fill: #facc15;
+  stroke: #facc15;
+}
+
+.edge-bundle-dot.focus {
+  fill: #f8fafc;
+  stroke: #f8fafc;
+}
+
+.edge-bundle-band {
+  fill: rgba(148, 163, 184, 0.45);
+}
+
+.edge-bundle-category {
+  fill: #cbd5e1;
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.edge-bundle-label {
+  fill: #94a3b8;
+  pointer-events: none;
+}
+
+.edge-bundle-label.neighbor {
+  fill: #fde68a;
+}
+
+.edge-bundle-label.focus {
+  fill: #ffffff;
+  font-weight: 700;
+}
+
+.edge-bundle-hit {
+  fill: transparent;
+  cursor: pointer;
+}
+
+.edge-bundle-mode {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+}
+
+.edge-bundle-legend {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  display: grid;
+  gap: 4px;
+  font-size: 0.78rem;
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.edge-bundle-legend strong {
+  color: #e2e8f0;
+}
+
+.legend-line {
+  display: inline-block;
+  width: 16px;
+  height: 2px;
+  margin-right: 6px;
+  vertical-align: 3px;
+  background: var(--link-within);
+}
+
+.legend-line.across {
+  background: var(--link-across);
+}
+
+.legend-ring {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin: 0 10px 0 4px;
+  border: 1px solid #94a3b8;
+  border-radius: 50%;
+}
+
+.merge-candidates {
+  margin-top: 20px;
+}
+
+.merge-candidates h2 {
+  margin: 0 0 4px;
+}
+
+.merge-candidates > p {
+  margin: 0 0 12px;
+  color: #94a3b8;
+}
+
+.merge-table-scroll {
+  overflow-x: auto;
+}
+
+.merge-candidates table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.merge-candidates th {
+  padding: 8px 10px;
+  color: #94a3b8;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.merge-candidates td {
+  padding: 8px 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  vertical-align: top;
+}
+
+.merge-candidates .numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.merge-skill {
+  display: block;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #c7d2fe;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.merge-skill:hover {
+  text-decoration: underline;
+}
+
+.merge-skill[aria-pressed='true'] {
+  color: #ffffff;
+}
+
+.merge-skill-path {
+  color: #94a3b8;
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
 }
 
 .tree-link {
@@ -543,6 +759,7 @@ input {
 
 .details-content {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
 }
 

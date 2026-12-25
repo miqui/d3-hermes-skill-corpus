@@ -56,4 +56,16 @@ export type RelatedSkillReference = {
   skillId: string | null;
 };
 
-export type DiagramType = 'tree' | 'sunburst' | 'circle-pack' | 'force-tree';
+export type DiagramType = 'tree' | 'sunburst' | 'circle-pack' | 'force-tree' | 'edge-bundle';
+
+export type SkillLink = {
+  source: string;
+  target: string;
+};
+
+export type SkillOverlap = SkillLink & {
+  metadataScore: number;
+  bodyScore: number;
+  score: number;
+  reason: 'nested' | 'text' | 'metadata';
+};

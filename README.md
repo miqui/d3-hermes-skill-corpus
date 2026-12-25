@@ -11,6 +11,8 @@ Phase 1 local-only MVP for exploring the Hermes skill corpus as an interactive D
 - Renders a collapsible tree explorer with a details panel
 - Supports search/filter by skill name or tag
 - Highlights related skills in the tree when a skill is selected
+- Draws related and overlapping skills across categories in the "Skill links" view (radial edge bundling)
+- Lists merge candidates: pairs of skills that look alike, to help avoid skill sprawl
 - Shows a markdown preview for the selected skill body
 - Runs locally with Vite during development
 - Runs in Docker for a self-contained local preview
@@ -100,6 +102,13 @@ Then open `http://localhost:5173`.
 - Selecting a skill highlights its related skills in the hierarchy.
 - The details panel includes both metadata and a rendered markdown preview of the skill body.
 - Related skill pills in the details panel can be clicked to jump directly to those skills when they resolve in the corpus.
+
+### Finding skills to merge
+
+- **Skill links** view: each skill is a dot on the ring, grouped by category. Switch between declared related skills and detected overlaps. Orange curves cross categories, blue ones stay inside one, and hollow dots have no links. Hover to preview, click to select, scroll to zoom in on names.
+- **Merge candidates** list (below every view): pairs that score at least 50% on either measure. *Metadata match* compares name, tags and description; *Text match* is the share of five-word phrases the two skill bodies have in common. Search narrows the list to pairs that involve a matching skill.
+
+Overlaps are suggestions to review, not proof of duplication. They are computed in the browser when the corpus loads (`src/lib/skillRelations.mjs`); the corpus file is never modified, so this works with any corpus, including one served from S3.
 
 Preview production build locally:
 
