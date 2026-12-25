@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { hierarchy, tree as d3Tree, type HierarchyNode } from 'd3';
 import { loadCorpus } from './lib/loadCorpus';
-import { buildRelatedLinks, findOverlaps } from './lib/skillRelations.mjs';
-import type { CorpusNode, DiagramType, RelatedSkillReference, SkillCorpus, SkillRecord, VisibleNode } from './types';
+import { buildRelatedLinks } from './lib/skillRelations.mjs';
+import type { CorpusNode, DiagramType, RelatedSkillReference, SkillCorpus, SkillOverlap, SkillRecord, VisibleNode } from './types';
 import { CirclePackingView } from './components/CirclePackingView';
 import { EdgeBundleView } from './components/EdgeBundleView';
 import { ForceTreeView } from './components/ForceTreeView';
@@ -97,6 +97,8 @@ function App() {
   const [diagramType, setDiagramType] = useState<DiagramType>('tree');
   const [searchTerm, setSearchTerm] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [overlaps, setOverlaps] = useState<SkillOverlap[] | null>(null); // null until scored
+  const [overlapsFailed, setOverlapsFailed] = useState(false);
 
   useEffect(() => {
     loadCorpus()
@@ -117,7 +119,21 @@ function App() {
   }, [corpus]);
 
   const relatedLinks = useMemo(() => (corpus ? buildRelatedLinks(corpus.skills) : []), [corpus]);
-  const overlaps = useMemo(() => (corpus ? findOverlaps(corpus.skills) : []), [corpus]);
+
+  useEffect(() => {
+    if (!corpus) return;
+
+    setOverlaps(null);
+    setOverlapsFailed(false);
+    const worker = new Worker(new URL('./lib/overlapWorker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = (event: MessageEvent<SkillOverlap[]>) => {
+      setOverlaps(event.data);
+      worker.terminate();
+    };
+    worker.onerror = () => setOverlapsFailed(true);
+    worker.postMessage(corpus.skills);
+    return () => worker.terminate();
+  }, [corpus]);
 
   const normalizedSearchTerm = useMemo(() => normalizeSearchTerm(searchTerm), [searchTerm]);
 
@@ -128,28 +144,17 @@ function App() {
 
   const filteredSkillIds = useMemo(() => new Set(filteredSkills.map((skill) => skill.id)), [filteredSkills]);
 
-  const visibleSkillIds = useMemo(() => {
-    const next = new Set(filteredSkillIds);
-
-    // Keep the selected skill visible only when there is no active search.
-    // During a search, only skills that actually match the query should appear.
-    if (selectedSkillId && !normalizedSearchTerm) {
-      next.add(selectedSkillId);
-    }
-
-    return next;
-  }, [filteredSkillIds, selectedSkillId, normalizedSearchTerm]);
-
   // Keep a pair when either side matches, so searching for one skill shows what it overlaps with.
   const visibleOverlaps = useMemo(
-    () => overlaps.filter(({ source, target }) => filteredSkillIds.has(source) || filteredSkillIds.has(target)),
+    () => overlaps?.filter(({ source, target }) => filteredSkillIds.has(source) || filteredSkillIds.has(target)) ?? null,
     [filteredSkillIds, overlaps],
   );
 
+  // Must not depend on the selection: a new tree makes the diagrams redraw and lose their zoom.
   const filteredTree = useMemo(() => {
     if (!corpus) return null;
-    return filterTree(corpus.tree, visibleSkillIds);
-  }, [corpus, visibleSkillIds]);
+    return filterTree(corpus.tree, filteredSkillIds);
+  }, [corpus, filteredSkillIds]);
 
   const skillAncestorMap = useMemo(() => {
     if (!corpus) return new Map<string, string[]>();
@@ -216,20 +221,15 @@ function App() {
     return flattenVisibleNodes(filteredTree, effectiveExpandedIds);
   }, [effectiveExpandedIds, filteredTree]);
 
+  // Runs when the results change, not when the selection does, so a related skill or merge
+  // candidate outside the current search can still be opened.
   useEffect(() => {
     if (!corpus) return;
 
-    if (filteredSkills.length === 0) {
-      if (normalizedSearchTerm) {
-        setSelectedSkillId(null);
-      }
-      return;
-    }
-
-    if (!selectedSkillId || !visibleSkillIds.has(selectedSkillId)) {
-      setSelectedSkillId(filteredSkills[0].id);
-    }
-  }, [corpus, filteredSkills, normalizedSearchTerm, selectedSkillId, visibleSkillIds]);
+    setSelectedSkillId((current) =>
+      current && filteredSkillIds.has(current) ? current : filteredSkills[0]?.id ?? null,
+    );
+  }, [corpus, filteredSkillIds, filteredSkills]);
 
   const handleSelectSkill = (skillId: string) => {
     setSelectedSkillId(skillId);
@@ -407,6 +407,7 @@ function App() {
 
           <MergeCandidates
             onSelectSkill={handleSelectSkill}
+            failed={overlapsFailed}
             overlaps={visibleOverlaps}
             selectedSkillId={selectedSkillId}
             skillsById={skillsById}

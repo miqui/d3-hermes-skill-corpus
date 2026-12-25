@@ -108,7 +108,7 @@ Then open `http://localhost:5173`.
 - **Skill links** view: each skill is a dot on the ring, grouped by category. Switch between declared related skills and detected overlaps. Orange curves cross categories, blue ones stay inside one, and hollow dots have no links. Hover to preview, click to select, scroll to zoom in on names.
 - **Merge candidates** list (below every view): pairs that score at least 50% on either measure. *Metadata match* compares name, tags and description; *Text match* is the share of five-word phrases the two skill bodies have in common. Search narrows the list to pairs that involve a matching skill.
 
-Overlaps are suggestions to review, not proof of duplication. They are computed in the browser when the corpus loads (`src/lib/skillRelations.mjs`); the corpus file is never modified, so this works with any corpus, including one served from S3.
+Overlaps are suggestions to review, not proof of duplication. They are computed in the browser by a background worker when the corpus loads (`src/lib/skillRelations.mjs`); the corpus file is never modified, so this works with any corpus, including one served from S3.
 
 Preview production build locally:
 

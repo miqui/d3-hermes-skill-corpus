@@ -121,7 +121,8 @@ export function buildRelatedLinks(skills) {
   const known = new Set(skills.map((skill) => skill.id));
   const links = new Map();
   for (const skill of skills) {
-    for (const relatedId of skill.relatedSkillIds ?? []) {
+    if (!Array.isArray(skill.relatedSkillIds)) continue; // optional, and not checked by the corpus validator
+    for (const relatedId of skill.relatedSkillIds) {
       if (!relatedId || relatedId === skill.id || !known.has(relatedId)) continue;
       const [source, target] = [skill.id, relatedId].sort();
       links.set(`${source}\n${target}`, { source, target });

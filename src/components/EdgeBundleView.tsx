@@ -17,7 +17,7 @@ import type { CorpusNode, SkillLink } from '../types';
 type EdgeBundleViewProps = {
   tree: CorpusNode;
   relatedLinks: SkillLink[];
-  overlaps: SkillLink[];
+  overlaps: SkillLink[] | null; // null until scored
   selectedSkillId: string | null;
   onSelectSkill: (skillId: string) => void;
 };
@@ -27,6 +27,7 @@ type RingNode = HierarchyPointNode<CorpusNode>;
 type RingLink = { source: RingNode; target: RingNode; across: boolean };
 type CategoryBand = { name: string; count: number; start: number; end: number };
 
+const NO_LINKS: SkillLink[] = [];
 const TOP_LEVEL = 'top level';
 const LABEL_SPACE = 150; // room outside the ring for skill names
 const LABEL_OFFSET = 16;
@@ -67,7 +68,7 @@ export function EdgeBundleView({
   const selectedSkillIdRef = useRef(selectedSkillId);
   selectedSkillIdRef.current = selectedSkillId;
 
-  const links = mode === 'related' ? relatedLinks : overlaps;
+  const links = mode === 'related' ? relatedLinks : overlaps ?? NO_LINKS;
   const visibleLinkCount = useMemo(() => {
     const visible = new Set(hierarchy(tree).leaves().map((leaf) => leaf.data.skillId));
     return links.filter((link) => visible.has(link.source) && visible.has(link.target)).length;
@@ -395,7 +396,11 @@ export function EdgeBundleView({
         </button>
       </div>
       <div className="edge-bundle-legend">
-        <strong>{plural(visibleLinkCount, mode === 'related' ? 'related link' : 'overlap')} shown</strong>
+        <strong>
+          {mode === 'overlap' && !overlaps
+            ? 'Overlaps not available yet'
+            : `${plural(visibleLinkCount, mode === 'related' ? 'related link' : 'overlap')} shown`}
+        </strong>
         <span>
           <span className="legend-line" />
           Same category

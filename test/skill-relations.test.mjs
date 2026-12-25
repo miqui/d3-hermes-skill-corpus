@@ -68,6 +68,7 @@ test('buildRelatedLinks: merges both directions and drops self, unresolved and u
     skill('a', { relatedSkillIds: ['b', null, 'a', 'missing'] }),
     skill('b', { relatedSkillIds: ['a', 'c'] }),
     skill('c', { relatedSkillIds: undefined }),
+    skill('d', { relatedSkillIds: 42 }),
   ]);
   assert.deepEqual(links, [
     { source: 'a', target: 'b' },
