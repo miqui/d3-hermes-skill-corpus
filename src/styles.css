@@ -605,6 +605,239 @@ input {
   border-radius: 50%;
 }
 
+/* Profile fit (matrix heatmap) */
+.profile-fit {
+  --fit-weak: #1757ac;
+  --fit-medium: #338ced;
+  --fit-strong: #9dc8f7;
+  position: relative;
+}
+
+.profile-fit-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  color: #94a3b8;
+  font-size: 0.8rem;
+}
+
+.profile-fit-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.fit-swatch {
+  display: inline-block;
+  width: 16px;
+  height: 12px;
+  margin-right: 6px;
+  border-radius: 3px;
+  vertical-align: -1px;
+}
+
+.profile-fit-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.profile-fit-actions button {
+  padding: 6px 10px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.85);
+  color: #e2e8f0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.profile-fit-actions button:hover {
+  border-color: rgba(129, 140, 248, 0.8);
+}
+
+.profile-fit-scroll {
+  height: clamp(480px, 62vh, 720px);
+  overflow: auto;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: 16px;
+  background: rgba(2, 6, 23, 0.5);
+}
+
+.profile-fit table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: separate;
+  border-spacing: 2px;
+  table-layout: fixed;
+  font-size: 0.85rem;
+}
+
+.profile-fit thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 8px 6px;
+  background: #0b1224;
+  color: #94a3b8;
+  font-weight: 600;
+  vertical-align: top;
+}
+
+.profile-fit thead th:first-child {
+  width: 38%;
+  padding-left: 12px;
+  text-align: left;
+}
+
+.profile-fit thead button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: #e2e8f0;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.profile-fit thead button:hover,
+.profile-fit thead [aria-sort='descending'] button {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.profile-fit thead small {
+  display: block;
+  font-weight: 400;
+}
+
+.profile-fit tbody th {
+  padding: 0;
+  font-weight: 400;
+  text-align: left;
+}
+
+.profile-fit tbody th button {
+  width: 100%;
+  padding: 4px 12px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: #cbd5e1;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.profile-fit tbody th button:hover {
+  background: rgba(51, 65, 85, 0.6);
+}
+
+.profile-fit .fit-category th button {
+  padding-block: 7px;
+  color: #e2e8f0;
+  font-weight: 700;
+}
+
+.profile-fit .fit-category th span,
+.profile-fit tbody th small {
+  color: #94a3b8;
+  font-weight: 400;
+}
+
+.profile-fit tbody th small {
+  display: block;
+  font-size: 0.75rem;
+}
+
+.fit-skill.nested th button {
+  padding-left: 32px;
+}
+
+.fit-skill[data-selected='true'] th button {
+  background: rgba(99, 102, 241, 0.35);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.fit-cell {
+  height: 26px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.06);
+  cursor: pointer;
+}
+
+.fit-cell:hover {
+  outline: 2px solid #f8fafc;
+  outline-offset: -1px;
+}
+
+.fit-swatch.none {
+  background: rgba(148, 163, 184, 0.14);
+}
+
+.fit-weak {
+  background: var(--fit-weak);
+}
+
+.fit-medium {
+  background: var(--fit-medium);
+}
+
+.fit-strong {
+  background: var(--fit-strong);
+}
+
+.fit-summary {
+  padding: 4px 8px;
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.fit-mix {
+  display: flex;
+  gap: 1px;
+  height: 6px;
+  margin-top: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgba(148, 163, 184, 0.14);
+}
+
+.fit-tooltip {
+  position: fixed;
+  z-index: 10;
+  width: 260px;
+  padding: 8px 10px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.97);
+  color: #e2e8f0;
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.fit-tooltip strong,
+.fit-tooltip span {
+  display: block;
+}
+
+.fit-tooltip span {
+  color: #94a3b8;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .merge-candidates {
   margin-top: 20px;
 }

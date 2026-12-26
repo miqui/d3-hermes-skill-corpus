@@ -56,7 +56,7 @@ export type RelatedSkillReference = {
   skillId: string | null;
 };
 
-export type DiagramType = 'tree' | 'sunburst' | 'circle-pack' | 'force-tree' | 'edge-bundle';
+export type DiagramType = 'tree' | 'sunburst' | 'circle-pack' | 'force-tree' | 'edge-bundle' | 'profile-fit';
 
 export type SkillLink = {
   source: string;
@@ -68,4 +68,20 @@ export type SkillOverlap = SkillLink & {
   bodyScore: number;
   score: number;
   reason: 'nested' | 'text' | 'metadata';
+};
+
+export type ProfileRole = {
+  id: string;
+  description: string;
+};
+
+export type ProfileRoles = {
+  generatedAt: string;
+  profiles: ProfileRole[];
+};
+
+export type ProfileFit = {
+  score: number;
+  band: 'none' | 'weak' | 'medium' | 'strong';
+  words: string[]; // role words the skill also uses, most distinctive first
 };
