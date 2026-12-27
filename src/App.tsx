@@ -13,7 +13,7 @@ import { FitLanesView } from './components/FitLanesView';
 import { ProfileConstellationView } from './components/ProfileConstellationView';
 import { ProfileFitView } from './components/ProfileFitView';
 import { MarkerBar } from './components/SkillMarker';
-import { TreeView } from './components/TreeView';
+import { TreeTableView } from './components/TreeTableView';
 import { SunburstView } from './components/SunburstView';
 import { DetailsPanel } from './components/DetailsPanel';
 import { MergeCandidates } from './components/MergeCandidates';
@@ -321,7 +321,7 @@ function App() {
             <h2>Hierarchy</h2>
             <p>
               {diagramType === 'tree'
-                ? 'Search by skill name or tag, then click folders to expand or skills to inspect details.'
+                ? 'Every folder and skill, with what each Hermes profile has installed and used. Click a folder to open it, a skill to inspect details, or a column name to sort.'
                 : diagramType === 'sunburst'
                   ? 'Search by skill name or tag, then click a folder to open it, the center to go back up, or a skill to inspect details. Scroll or pinch to zoom in on names, drag to pan.'
                   : diagramType === 'circle-pack'
@@ -345,7 +345,7 @@ function App() {
                 onClick={() => setDiagramType('tree')}
                 type="button"
               >
-                Collapsible tree
+                Tree table
               </button>
               <button
                 className={diagramType === 'sunburst' ? 'active' : ''}
@@ -422,13 +422,15 @@ function App() {
 
           {filteredTree && visibleNodes.length > 0 ? (
             diagramType === 'tree' ? (
-              <TreeView
+              <TreeTableView
                 expandedIds={effectiveExpandedIds}
                 highlightedSkillIds={relatedSkillIds}
                 markers={markers}
-                nodes={visibleNodes}
+                onExpand={setExpandedIds}
                 onNodeClick={toggleNode}
                 selectedSkillId={selectedSkillId}
+                snapshot={profileSkills}
+                tree={filteredTree}
               />
             ) : diagramType === 'sunburst' ? (
               <SunburstView
