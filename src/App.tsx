@@ -103,6 +103,7 @@ function App() {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set(['root']));
   const [diagramType, setDiagramType] = useState<DiagramType>('tree');
   const [searchTerm, setSearchTerm] = useState('');
+  const [sunburstPath, setSunburstPath] = useState<string[]>(['root']); // ids down to the opened folder
   const [error, setError] = useState<string | null>(null);
   const [overlaps, setOverlaps] = useState<SkillOverlap[] | null>(null); // null until scored
   const [overlapsFailed, setOverlapsFailed] = useState(false);
@@ -322,7 +323,7 @@ function App() {
               {diagramType === 'tree'
                 ? 'Search by skill name or tag, then click folders to expand or skills to inspect details.'
                 : diagramType === 'sunburst'
-                  ? 'Search by skill name or tag, then scroll or pinch to zoom, drag to pan, click a category arc to zoom in, the center to zoom out, or a skill arc to inspect details.'
+                  ? 'Search by skill name or tag, then click a folder to open it, the center to go back up, or a skill to inspect details. Scroll or pinch to zoom in on names, drag to pan.'
                   : diagramType === 'circle-pack'
                     ? 'Search by skill name or tag, then scroll or pinch to zoom, drag to pan, click a group circle to zoom in, click the background to zoom out, or click a skill circle to inspect details.'
                     : diagramType === 'edge-bundle'
@@ -433,7 +434,9 @@ function App() {
               <SunburstView
                 highlightedSkillIds={relatedSkillIds}
                 markers={markers}
+                onOpen={setSunburstPath}
                 onSelectSkill={handleSelectSkill}
+                openPath={sunburstPath}
                 selectedSkillId={selectedSkillId}
                 tree={filteredTree}
               />

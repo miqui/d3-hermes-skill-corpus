@@ -105,6 +105,12 @@ Then open `http://localhost:5173`.
 - The details panel includes both metadata and a rendered markdown preview of the skill body.
 - Related skill pills in the details panel can be clicked to jump directly to those skills when they resolve in the corpus.
 
+### Zoomable sunburst
+
+- Click a folder, in the chart or in the list beside it, to open it. Its skills then fill the whole circle. Click the centre or a name in the path above the chart to go back up.
+- A name is drawn only where it fits, shortened if need be: about 100 skills in one folder on a large window, fewer on a small one. With more, scroll to zoom in until the names appear, or use the list, which always has every item. Hovering one highlights the other.
+- The open folder is kept while you search, resize the window or look at another view. If a search hides it, the nearest folder that still has matches is shown until you clear the search.
+
 ### Finding skills to merge
 
 - **Skill links** view: each skill is a dot on the ring, grouped by category. Switch between declared related skills and detected overlaps. Orange curves cross categories, blue ones stay inside one, and hollow dots have no links. Hover to preview, click to select, scroll to zoom in on names.
