@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import type { SkillMarkers } from '../lib/skillStatus.mjs';
 import type { ProfileFit, ProfileRoles, SkillRecord } from '../types';
 import {
   BAND_LABELS,
@@ -10,11 +11,13 @@ import {
   wordsNote,
   type TooltipState,
 } from './profileFitShared';
+import { SkillMarker } from './SkillMarker';
 
 type ProfileFitViewProps = {
   skills: SkillRecord[];
   roles: ProfileRoles | null; // null when there is no snapshot
   fitBySkillId: Map<string, ProfileFit[]> | null;
+  markers: SkillMarkers | null; // null when switched off
   searching: boolean;
   selectedSkillId: string | null;
   onSelectSkill: (skillId: string) => void;
@@ -50,6 +53,7 @@ function groupByCategory(skills: SkillRecord[]) {
 
 export function ProfileFitView({
   fitBySkillId,
+  markers,
   onSelectSkill,
   roles,
   searching,
@@ -121,6 +125,7 @@ export function ProfileFitView({
       {fitsOf(skill).map((fit, index) => {
         const value = points(fit);
         const note = wordsNote(fit);
+        const status = markers?.describe(skill.id, profiles[index].id);
         return (
           <td
             className="fit-cell"
@@ -132,12 +137,20 @@ export function ProfileFitView({
                 title: skill.name,
                 detail: `${BAND_LABELS[fit.band]} for ${profiles[index].id}: ${value}`,
                 note,
+                status,
               })
             }
             style={cellStyle(value)}
           >
             {value}
-            <span className="visually-hidden">. {note}</span>
+            {markers && (
+              <svg aria-hidden="true" className="cell-marker" height="12" viewBox="-6 -6 12 12" width="12">
+                <SkillMarker r={4} status={markers.status(skill.id, profiles[index].id)} />
+              </svg>
+            )}
+            <span className="visually-hidden">
+              . {note} {status}
+            </span>
           </td>
         );
       })}
@@ -161,6 +174,7 @@ export function ProfileFitView({
           const best = members.reduce((a, b) => (fitsOf(b)[index].score > fitsOf(a)[index].score ? b : a));
           const good = members.filter((skill) => ['medium', 'strong'].includes(fitsOf(skill)[index].band)).length;
           const value = points(fitsOf(best)[index]);
+          const status = markers?.summarize(members.map((skill) => skill.id), profile.id);
           const note = `Best: ${best.name}. ${good} of ${members.length} skills are a medium or strong fit.`;
           return (
             <td
@@ -169,12 +183,14 @@ export function ProfileFitView({
               onClick={() => toggleCategory(category)}
               onPointerLeave={() => setTooltip(null)}
               onPointerMove={(event) =>
-                showTooltip(event, { title: category, detail: `Best fit for ${profile.id}: ${value}`, note })
+                showTooltip(event, { title: category, detail: `Best fit for ${profile.id}: ${value}`, note, status })
               }
               style={cellStyle(value)}
             >
               {value}
-              <span className="visually-hidden">. {note}</span>
+              <span className="visually-hidden">
+                . {note} {status}
+              </span>
             </td>
           );
         })}
@@ -256,7 +272,7 @@ export function ProfileFitView({
       </div>
 
       <p className="muted">
-        Based on matching words, not on what each profile has installed. A row of low scores means no role description
+        Fit is based on matching words, not on what each profile has installed. A row of low scores means no role description
         comes close to that skill. Roles saved {new Date(roles.generatedAt).toLocaleDateString()}.
       </p>
 

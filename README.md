@@ -129,13 +129,36 @@ Searching hides skills in these views without moving the others.
 
 Fit is a word match, not a judgement of quality, and it does not show which skills a profile has installed. A row of low scores only means that no role description comes close to that skill, not that the skill is unneeded.
 
-Role descriptions come from `data/profile-roles.json`, a snapshot of the `description` field in `~/.hermes/profile.yaml` and `~/.hermes/profiles/*/profile.yaml`. Refresh it after editing a role (this never touches the corpus):
+### Installed, disabled and used markers
+
+Every view can mark what your own Hermes profiles do with a skill. Choose one profile, all of them together, or no markers. The details panel lists every profile.
+
+| Marker | Meaning |
+|---|---|
+| Green disc | Used: Hermes has loaded the skill at least once |
+| Pink ring | Installed, never used: the profile had a fair chance to use it |
+| Pale square | Installed, too early to judge |
+| Grey crossed ring | Disabled in the profile's `config.yaml` |
+| None | Not installed |
+
+A missing use only means something if the profile is really in use. So a skill stays "too early to judge" until at least 10 other skills (in a small profile, half of its other skills) have been used in that profile since it was added, or since an update replaced its file. History copied by cloning a profile is not counted. The totals and last use of each profile are shown above the diagram. As you use a profile, take a new snapshot and its markers catch up.
+
+With all profiles together, a skill gets the first marker in the table that applies in any profile. The profile fit and fit lanes views always mark each profile separately.
+
+### Refreshing the profile data
+
+`npm run profiles:snapshot` reads your Hermes profiles and writes two files. It reads the corpus to match skill names, and never changes it.
+
+- `data/profile-roles.json`: the `description` field from `~/.hermes/profile.yaml` and `~/.hermes/profiles/*/profile.yaml`.
+- `data/profile-skills.json`: the installed, disabled and used skills of those profiles. Git ignores it, because it shows how you use Hermes. Skills that are not in the corpus are left out.
+
+Run it after editing a role, installing or using skills, or pulling a new corpus, then reload the page:
 
 ```bash
 npm run profiles:snapshot
 ```
 
-Use `-- --hermes-home <path>` to read another Hermes folder. Without the snapshot, only this view is unavailable.
+Use `-- --hermes-home <path>` to read another Hermes folder. Without the files, the profile views or the markers are unavailable, and the rest still works.
 
 Preview production build locally:
 

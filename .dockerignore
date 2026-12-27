@@ -15,3 +15,6 @@ npm-debug.log*
 **/*.key
 **/credentials
 **/credentials.*
+
+# Personal use of Hermes skills, see .gitignore.
+data/profile-skills.json

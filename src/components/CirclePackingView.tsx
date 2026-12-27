@@ -9,11 +9,14 @@ import {
   zoomIdentity,
   type HierarchyCircularNode,
 } from 'd3';
+import type { SkillMarkers } from '../lib/skillStatus.mjs';
 import type { CorpusNode } from '../types';
+import { markerNote, paintMarkers } from './SkillMarker';
 
 type CirclePackingViewProps = {
   tree: CorpusNode;
   highlightedSkillIds: Set<string>;
+  markers: SkillMarkers | null; // null when switched off
   selectedSkillId: string | null;
   onSelectSkill: (skillId: string) => void;
 };
@@ -29,6 +32,7 @@ function truncate(value: string, max = 22) {
 
 export function CirclePackingView({
   highlightedSkillIds,
+  markers,
   onSelectSkill,
   selectedSkillId,
   tree,
@@ -46,6 +50,9 @@ export function CirclePackingView({
   selectedSkillIdRef.current = selectedSkillId;
   const highlightedSkillIdsRef = useRef(highlightedSkillIds);
   highlightedSkillIdsRef.current = highlightedSkillIds;
+  const markersRef = useRef(markers);
+  markersRef.current = markers;
+  const applyMarkersRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -110,9 +117,10 @@ export function CirclePackingView({
         node.data.type === 'skill'
           ? node.data.description ?? 'skill'
           : `${node.value ?? 0} skill${(node.value ?? 0) === 1 ? '' : 's'}`;
-      tooltip.innerHTML = `<strong></strong><span></span>`;
+      tooltip.innerHTML = `<strong></strong><span></span><span class="tooltip-status"></span>`;
       tooltip.querySelector('strong')!.textContent = node.data.name;
       tooltip.querySelector('span')!.textContent = detail;
+      tooltip.querySelector('.tooltip-status')!.textContent = markerNote(markersRef.current, node.data);
       tooltip.style.left = `${Math.min(event.clientX - bounds.left + 14, width - 220)}px`;
       tooltip.style.top = `${event.clientY - bounds.top + 14}px`;
       tooltip.style.opacity = '1';
@@ -160,6 +168,13 @@ export function CirclePackingView({
       .attr('dy', '0.35em')
       .text((node) => truncate(node.data.name));
 
+    const marker = g
+      .append('g')
+      .attr('pointer-events', 'none')
+      .selectAll<SVGPathElement, CirclePackNode>('path')
+      .data(nodes.filter((node) => node.data.skillId))
+      .join('path');
+
     let focus = root;
     let view: PackView = [root.x, root.y, root.r * 2];
     const zoomTo = (nextView: PackView) => {
@@ -169,6 +184,13 @@ export function CirclePackingView({
         .attr('cx', (node) => viewportCenterX + (node.x - nextView[0]) * scale)
         .attr('cy', (node) => viewportCenterY + (node.y - nextView[1]) * scale)
         .attr('r', (node) => node.r * scale);
+      // On the rim, up and to the right, growing with the circle.
+      marker.attr('transform', (node) => {
+        const r = node.r * scale;
+        const x = viewportCenterX + (node.x - nextView[0]) * scale + r * 0.71;
+        const y = viewportCenterY + (node.y - nextView[1]) * scale - r * 0.71;
+        return `translate(${x},${y}) scale(${Math.max(2, Math.min(8, r * 0.3))})`;
+      });
       label.attr(
         'transform',
         (node) => `translate(${viewportCenterX + (node.x - nextView[0]) * scale},${viewportCenterY + (node.y - nextView[1]) * scale})`,
@@ -228,8 +250,13 @@ export function CirclePackingView({
     applyHighlight();
     applyHighlightRef.current = applyHighlight;
 
+    const applyMarkers = () => paintMarkers(marker, markersRef.current, (node) => node.data.skillId);
+    applyMarkers();
+    applyMarkersRef.current = applyMarkers;
+
     return () => {
       applyHighlightRef.current = null;
+      applyMarkersRef.current = null;
       resetViewRef.current = null;
       svg.selectAll('*').interrupt().remove();
       svg.on('.zoom', null);
@@ -240,6 +267,10 @@ export function CirclePackingView({
   useEffect(() => {
     applyHighlightRef.current?.();
   }, [highlightedSkillIds, selectedSkillId]);
+
+  useEffect(() => {
+    applyMarkersRef.current?.();
+  }, [markers]);
 
   return (
     <div className="circle-pack-wrapper" ref={containerRef}>

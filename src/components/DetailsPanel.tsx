@@ -1,11 +1,14 @@
 import { useMemo } from 'react';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
-import type { RelatedSkillReference, SkillRecord } from '../types';
+import { ALL_PROFILES, createMarkers } from '../lib/skillStatus.mjs';
+import type { ProfileSkills, RelatedSkillReference, SkillRecord } from '../types';
+import { SkillMarker } from './SkillMarker';
 
 type DetailsPanelProps = {
   selectedSkill: SkillRecord | null;
   generatedAt: string | null;
+  profileSkills: ProfileSkills | null; // null when there is no snapshot
   relatedSkills: RelatedSkillReference[];
   onSelectSkill: (skillId: string) => void;
 };
@@ -22,7 +25,8 @@ function renderMarkdown(markdown: string) {
   });
 }
 
-export function DetailsPanel({ generatedAt, onSelectSkill, relatedSkills, selectedSkill }: DetailsPanelProps) {
+export function DetailsPanel({ generatedAt, onSelectSkill, profileSkills, relatedSkills, selectedSkill }: DetailsPanelProps) {
+  const markers = useMemo(() => (profileSkills ? createMarkers(profileSkills, ALL_PROFILES) : null), [profileSkills]);
   const markdownPreview = useMemo(
     () => (selectedSkill?.bodyMarkdown ? renderMarkdown(selectedSkill.bodyMarkdown) : ''),
     [selectedSkill?.bodyMarkdown],
@@ -61,6 +65,22 @@ export function DetailsPanel({ generatedAt, onSelectSkill, relatedSkills, select
               <dd>{selectedSkill.skillFile}</dd>
             </div>
           </dl>
+
+          {markers && profileSkills && (
+            <div>
+              <h4>In your profiles</h4>
+              <ul className="profile-status">
+                {profileSkills.profiles.map(({ id }) => (
+                  <li key={id}>
+                    <svg aria-hidden="true" height="14" viewBox="-7 -7 14 14" width="14">
+                      <SkillMarker r={5} status={markers.status(selectedSkill.id, id)} />
+                    </svg>
+                    {markers.describe(selectedSkill.id, id)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <div>
             <h4>Summary</h4>

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import type { SkillMarkers } from '../lib/skillStatus.mjs';
 import type { ProfileFit, ProfileRole, ProfileRoles, SkillRecord } from '../types';
 
-export type TooltipState = { title: string; detail: string; note: string; x: number; y: number };
+export type TooltipState = { title: string; detail: string; note: string; status?: string; x: number; y: number };
 
 /** What the constellation and the lanes both need. Skills outside `visibleSkillIds` are hidden, not moved. */
 export type ProfileDiagramProps = {
@@ -10,12 +11,13 @@ export type ProfileDiagramProps = {
   visibleSkillIds: Set<string>;
   roles: ProfileRoles | null; // null when there is no snapshot
   fitBySkillId: Map<string, ProfileFit[]> | null;
+  markers: SkillMarkers | null; // null when switched off
   selectedSkillId: string | null;
   onSelectSkill: (skillId: string) => void;
 };
 
 const TOOLTIP_WIDTH = 260;
-const TOOLTIP_HEIGHT = 110;
+const TOOLTIP_HEIGHT = 150;
 
 export const BAND_LABELS: Record<ProfileFit['band'], string> = {
   none: 'Little or no match',
@@ -50,6 +52,7 @@ export function FitTooltip({ tooltip }: { tooltip: TooltipState | null }) {
       <strong>{tooltip.title}</strong>
       {tooltip.detail}
       <span>{tooltip.note}</span>
+      {tooltip.status && <span className="tooltip-status">{tooltip.status}</span>}
     </div>,
     document.body,
   );

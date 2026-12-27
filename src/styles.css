@@ -762,12 +762,29 @@ input {
 }
 
 .fit-cell {
+  position: relative;
   height: 28px;
   padding: 0;
   border-radius: 5px;
   font-variant-numeric: tabular-nums;
   text-align: center;
   cursor: pointer;
+}
+
+.cell-marker {
+  position: absolute;
+  top: calc(50% - 6px);
+  left: calc(50% + 14px);
+}
+
+/* The cells have their own blues, so here the shape alone tells the markers apart. */
+.fit-cell .cell-marker .skill-marker {
+  fill: none;
+  stroke: currentColor;
+}
+
+.fit-cell .cell-marker .skill-marker.used {
+  fill: currentColor;
 }
 
 .fit-cell:hover {
@@ -795,6 +812,104 @@ input {
 
 .fit-tooltip span {
   color: #94a3b8;
+}
+
+/* Installed, disabled and used markers, shared by every view. Drawn at radius 1 and scaled. */
+.skill-marker {
+  pointer-events: none;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.skill-marker.used {
+  paint-order: stroke; /* the dark edge goes behind, so small discs keep their full size */
+  fill: #0aac23;
+  stroke: #070d1f;
+}
+
+.skill-marker.unused {
+  fill: #070d1f;
+  stroke: #e24d8b;
+}
+
+.skill-marker.untried {
+  fill: #070d1f;
+  stroke: #cbd5e1;
+}
+
+.skill-marker.disabled {
+  fill: #070d1f;
+  stroke: #94a3b8;
+}
+
+.marker-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+  margin: 0 0 12px;
+  font-size: 0.82rem;
+}
+
+.marker-bar label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 600;
+}
+
+.marker-bar select {
+  padding: 5px 8px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 8px;
+  background: #1e293b;
+  color: #e2e8f0;
+}
+
+.marker-bar p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.marker-key {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.node-totals {
+  fill: #94a3b8;
+  font-weight: 400;
+}
+
+.tooltip-status:not(:empty) {
+  display: block;
+  margin-top: 4px;
+}
+
+.fit-tooltip .tooltip-status,
+.tree-panel .tooltip-status {
+  color: #e2e8f0;
+}
+
+.profile-status {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.profile-status li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.profile-status svg {
+  flex: none;
 }
 
 /* Profile constellation and fit lanes. Same two colours as the skill links view, checked for colour blindness. */

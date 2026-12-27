@@ -9,3 +9,6 @@ coverage/
 /public/data/
 vite.config.js
 vite.config.d.ts
+
+# Which skills your own profiles have and use. This repo is public.
+/data/profile-skills.json
