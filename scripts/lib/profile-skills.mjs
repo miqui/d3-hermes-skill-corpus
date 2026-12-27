@@ -98,33 +98,54 @@ async function readProfile(id, dir) {
   const uses = new Map(
     Object.entries(usage)
       .filter(([, record]) => record?.use_count > 0)
-      .map(([name, record]) => [name, { count: record.use_count, last: String(record.last_used_at ?? '') }]),
+      .map(([name, record]) => [name, { count: record.use_count, last: String(record.last_used_at ?? ''), created: record.created_at ?? '' }]),
   );
   const { birthtimeMs } = await fs.stat(dir);
   return { id, installed, uses, birthtimeMs };
 }
 
 /**
- * Cloning a profile copies its usage file too. A record with the same count and the same last use, to the
- * microsecond, as one in an older profile is that profile's history, so it is dropped here.
+ * How many of a skill's recorded uses came with a cloned profile. Hermes copies the usage file as it is and then
+ * keeps counting, in both profiles. `older` holds the records of that skill in the profiles created before this one.
  */
-function dropCopiedUses(profiles) {
-  const seen = new Set();
+function copiedCount(use, birthtimeMs, older, countedBefore) {
+  const beforeBirth = (record) => Date.parse(record.last) < birthtimeMs;
+  // A copied record keeps its creation date. Two profiles that used a skill on their own have different ones.
+  const sources = older.filter((source) => use.created && source.created === use.created);
+  // Nothing new since the copy: last used before this profile existed, or still the same record. The date of the
+  // last use is not enough: a profile's own history can be older than its folder.
+  const untouched =
+    sources.some((source) => beforeBirth(use) && source.count >= use.count) ||
+    older.some((source) => use.last && source.last === use.last && source.count === use.count);
+  if (untouched) return use.count;
+  // Used since. The count from an earlier snapshot is exact; the source's own count is too, unless it moved on.
+  if (countedBefore <= use.count) return countedBefore;
+  if (sources.length === 0) return 0;
+  const most = Math.max(...sources.map((source) => source.count));
+  if (sources.every(beforeBirth)) return Math.min(most, use.count);
+  return Math.max(0, Math.min(most, use.count) - 1); // both moved on: count only the uses that cannot be copies
+}
+
+function dropCopiedUses(profiles, countedBefore) {
+  const older = [];
   [...profiles]
     .sort((a, b) => a.birthtimeMs - b.birthtimeMs)
     .forEach((profile) => {
-      const own = [];
-      for (const [name, use] of profile.uses) {
-        const key = JSON.stringify([name, use.count, use.last]);
-        if (use.last && seen.has(key)) continue;
-        seen.add(key);
-        own.push([name, use]);
+      const recorded = profile.uses;
+      const own = new Map();
+      profile.copied = new Map();
+      for (const [name, use] of recorded) {
+        const sources = older.flatMap((uses) => uses.get(name) ?? []);
+        const copied = copiedCount(use, profile.birthtimeMs, sources, countedBefore(profile, name));
+        if (copied > 0) profile.copied.set(name, copied);
+        if (use.count > copied) own.set(name, { ...use, count: use.count - copied });
       }
-      profile.history = own.length > 0 ? 'recorded' : profile.uses.size > 0 ? 'copied' : 'none';
-      profile.uses = new Map(own);
+      older.push(recorded);
+      profile.uses = own;
+      profile.history = own.size > 0 ? 'recorded' : recorded.size > 0 ? 'copied' : 'none';
       // Over every skill, in the corpus or not.
-      profile.totalUses = own.reduce((sum, [, use]) => sum + use.count, 0);
-      profile.lastUsed = own.map(([, use]) => use.last).sort().at(-1) ?? '';
+      profile.totalUses = [...own.values()].reduce((sum, use) => sum + use.count, 0);
+      profile.lastUsed = [...own.values()].map(({ last }) => last).sort().at(-1) ?? '';
     });
 }
 
@@ -136,21 +157,32 @@ function corpusMatcher(corpusSkills) {
   return (skill) => (ids.has(skill.path) ? [skill.path] : idsByName.get(skill.name) ?? []);
 }
 
-export async function readProfileSkills(hermesHome, profileIds, corpusSkills) {
+/** A usage record is filed under the skill's name, or else its folder name. */
+const recordOf = (records, skill) => records.get(skill.name) ?? records.get(path.posix.basename(skill.path));
+
+/** `previous` is the last snapshot's list of profiles: it remembers how many uses each clone started with. */
+export async function readProfileSkills(hermesHome, profileIds, corpusSkills, previous = []) {
   const profiles = await Promise.all(
     profileIds.map((id) => readProfile(id, id === 'default' ? hermesHome : path.join(hermesHome, 'profiles', id))),
   );
-  dropCopiedUses(profiles);
-
   const match = corpusMatcher(corpusSkills);
-  return profiles.map(({ history, id, installed, lastUsed, totalUses, uses }) => {
+  dropCopiedUses(profiles, (profile, name) => {
+    const known = previous.find(({ id }) => id === profile.id)?.skills ?? {};
+    const ids = profile.installed
+      .filter((skill) => skill.name === name || path.posix.basename(skill.path) === name)
+      .flatMap(match);
+    return ids.map((id) => known[id]?.copied).find((count) => count >= 0) ?? NaN; // NaN compares as "not known"
+  });
+
+  return profiles.map(({ copied, history, id, installed, lastUsed, totalUses, uses }) => {
     const skills = {};
     const lastUses = [...uses.values()].map(({ last }) => Date.parse(last));
     let outsideCorpus = 0;
     installed.forEach((skill) => {
       const matches = match(skill);
       if (matches.length === 0) outsideCorpus += 1;
-      const use = uses.get(skill.name) ?? uses.get(path.posix.basename(skill.path));
+      const use = recordOf(uses, skill);
+      const copiedUses = recordOf(copied, skill);
       matches.forEach((skillId) => {
         if (skills[skillId]) return; // the first folder wins, as in Hermes
         skills[skillId] = {
@@ -159,6 +191,7 @@ export async function readProfileSkills(hermesHome, profileIds, corpusSkills) {
           // Not every file system records when a file was created: then nothing can be judged.
           ...(!use && { othersUsedSince: skill.addedMs > 0 ? lastUses.filter((time) => time > skill.addedMs).length : 0 }),
           ...(use && { uses: use.count, lastUsed: use.last.slice(0, 10) }),
+          ...(copiedUses && { copied: copiedUses }),
         };
       });
     });

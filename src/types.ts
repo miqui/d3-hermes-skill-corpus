@@ -93,6 +93,7 @@ export type ProfileSkill = {
   uses?: number;
   lastUsed?: string;
   othersUsedSince?: number; // without uses of its own: how many other skills were used since it was added
+  copied?: number; // uses that came with a cloned profile, already left out of `uses`; the next snapshot needs it
 };
 
 export type ProfileSkills = {

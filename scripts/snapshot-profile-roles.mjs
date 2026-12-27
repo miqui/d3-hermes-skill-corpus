@@ -8,6 +8,7 @@ import { parseArgs } from 'node:util';
 import { writeFileAtomic } from './lib/atomic-write.mjs';
 import { readProfileRoles } from './lib/profile-roles.mjs';
 import { readProfileSkills } from './lib/profile-skills.mjs';
+import { usableProfileSkills } from '../src/lib/skillStatus.mjs';
 
 const { values } = parseArgs({
   options: {
@@ -33,7 +34,10 @@ if (roles.length === 0) {
 
 // Everything is read before anything is saved, so a failure leaves both snapshots as they were.
 const corpus = JSON.parse(await fs.readFile(values.corpus, 'utf8'));
-const profiles = await readProfileSkills(hermesHome, roles.map(({ id }) => id), corpus.skills);
+const previous = usableProfileSkills(
+  await fs.readFile(path.resolve(values['skills-output']), 'utf8').then(JSON.parse).catch(() => null), // none yet, or unusable
+);
+const profiles = await readProfileSkills(hermesHome, roles.map(({ id }) => id), corpus.skills, previous?.profiles);
 
 const rolesFile = await save(values.output, roles);
 console.log(`Saved ${roles.length} role descriptions (${roles.map(({ id }) => id).join(', ')}) to ${rolesFile}`);
