@@ -95,6 +95,7 @@ export function folderText({ installed, unused, used }) {
 
 /** What to know about a profile before reading its column. `top` is its cell in the top row. */
 export function profileNote(profile, top) {
-  if (profile.totalUses > 0) return top.uses > 0 ? `last used ${top.lastUsed}` : 'no use of these skills';
+  if (top.uses > 0) return top.lastUsed ? `last used ${top.lastUsed}` : 'used, date unknown';
+  if (profile.totalUses > 0) return 'no use of these skills';
   return profile.history === 'copied' ? 'cloned, no use yet' : 'no use yet';
 }

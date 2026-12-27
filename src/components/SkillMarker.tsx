@@ -83,7 +83,8 @@ export function MarkerBar({ markers, onScopeChange, snapshot, visibleSkillIds }:
           Recorded use:{' '}
           {inScope
             .map((profile) => {
-              const total = profile.totalUses > 0 ? `${profile.totalUses}, last on ${profile.lastUsed}` : 'none of its own';
+              const lastOn = profile.lastUsed ? `, last on ${profile.lastUsed}` : '';
+              const total = profile.totalUses > 0 ? `${profile.totalUses}${lastOn}` : 'none of its own';
               return `${profile.id} ${total}`;
             })
             .join(' · ')}

@@ -167,7 +167,7 @@ With all profiles together, a skill gets the first marker in the table that appl
 - `data/profile-roles.json`: the `description` field from `~/.hermes/profile.yaml` and `~/.hermes/profiles/*/profile.yaml`.
 - `data/profile-skills.json`: the installed, disabled and used skills of those profiles. Git ignores it, because it shows how you use Hermes. Skills that are not in the corpus are left out.
 
-Take a snapshot soon after cloning a profile. It records how many uses came with the copy, which cannot be told exactly once both profiles have used the same skill. Without that record, the clone only gets the uses that are certain to be its own.
+Take a snapshot soon after cloning a profile. It records how many uses came with the copy, which cannot be told exactly once both profiles have used the same skill. Without that record, the clone only gets the uses that are certain to be its own. The record is kept when you restore your whole Hermes folder from a backup, but not for a profile that you delete and create again. If the file system does not record when folders were created, nothing shows which profile is the original, so uses that both have in common count for neither.
 
 Run it after editing a role, installing or using skills, or pulling a new corpus, then reload the page:
 

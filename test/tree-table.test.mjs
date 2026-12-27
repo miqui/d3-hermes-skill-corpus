@@ -62,6 +62,7 @@ test('folderText: no verdict before anything can be judged', () => {
 test('profileNote: says whether a column can show use at all', () => {
   const top = tallyTree(tree, [dev, sre]);
   assert.equal(profileNote(dev, top.cells[0]), 'last used 2026-06-01');
+  assert.equal(profileNote(dev, { ...top.cells[0], lastUsed: '' }), 'used, date unknown');
   assert.equal(profileNote(dev, { ...top.cells[0], uses: 0 }), 'no use of these skills');
   assert.equal(profileNote(sre, top.cells[1]), 'cloned, no use yet');
   assert.equal(profileNote({ ...sre, history: 'none' }, top.cells[1]), 'no use yet');
