@@ -113,13 +113,13 @@ Overlaps are suggestions to review, not proof of duplication. They are computed 
 
 ### Choosing skills for a profile
 
-The **Profile fit** view is a grid of skills (rows, grouped by category) and Hermes profiles (columns). A brighter cell means the skill's name, category, tags and description share more distinctive words with that profile's role description. Hover a cell to see the matching words.
+The **Profile fit** view is a grid of skills (rows, grouped by category) and Hermes profiles (columns). Each cell has a fit score from 0 to 100, and a darker cell is a stronger fit: the skill's name, category, tags and description share more distinctive words with that profile's role description. Scores rarely pass 60, so the colour scale stops there. Hover a cell to see the matching words.
 
-- Click a category to open it. Its cells show how many skills are a medium or strong fit, with a bar for the mix.
+- Click a category to open it. Its own cells show the score of its best skill; hover one to see which skill that is and how many are a medium or strong fit.
 - Click a profile name to get a ranked shortlist for that profile.
 - Profiles with the same role text always get the same scores, and are marked as such.
 
-Fit is a word match, not a judgement of quality, and it does not show which skills a profile has installed. A blank row only means that no role description comes close to that skill, not that the skill is unneeded.
+Fit is a word match, not a judgement of quality, and it does not show which skills a profile has installed. A row of low scores only means that no role description comes close to that skill, not that the skill is unneeded.
 
 Role descriptions come from `data/profile-roles.json`, a snapshot of the `description` field in `~/.hermes/profile.yaml` and `~/.hermes/profiles/*/profile.yaml`. Refresh it after editing a role (this never touches the corpus):
 

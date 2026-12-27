@@ -11,18 +11,33 @@ type ProfileFitViewProps = {
   onSelectSkill: (skillId: string) => void;
 };
 
-type Tooltip = { x: number; y: number; skill: string; profile: string; fit: ProfileFit };
+type TooltipText = { title: string; detail: string; note: string };
+type Tooltip = TooltipText & { x: number; y: number };
 
 const TOP_LEVEL = 'top level';
 const TOOLTIP_WIDTH = 260;
 const TOOLTIP_HEIGHT = 110;
-const MIX_BANDS = ['strong', 'medium', 'weak'] as const;
 const BAND_LABELS: Record<ProfileFit['band'], string> = {
   none: 'Little or no match',
   weak: 'Weak fit',
   medium: 'Medium fit',
   strong: 'Strong fit',
 };
+
+// One hue from pale to dark, five points per step. Real scores rarely pass 60, so the last step is "60 or more".
+const RAMP = [
+  '#eaf3fe', '#cce3fd', '#b6d5f8', '#9dc8f7', '#84b9f3', '#6aabf1', '#519ced',
+  '#338ced', '#257de0', '#2370cd', '#1b64be', '#1757ac', '#0f4a96',
+];
+const STEP_SIZE = 5;
+const FIRST_DARK_STEP = 9; // from here white text is easier to read than black
+
+const points = (fit: ProfileFit) => Math.round(fit.score * 100);
+
+function cellStyle(value: number) {
+  const step = Math.min(RAMP.length - 1, Math.floor(value / STEP_SIZE));
+  return { background: RAMP[step], color: step >= FIRST_DARK_STEP ? '#fff' : '#000' };
+}
 
 const categoryOf = (skill: SkillRecord) => skill.categoryPath[0] ?? TOP_LEVEL;
 
@@ -94,13 +109,17 @@ export function ProfileFitView({
   }
 
   const fitsOf = (skill: SkillRecord) => fitBySkillId.get(skill.id) ?? [];
-  const showTooltip = (event: PointerEvent, skill: SkillRecord, index: number) => {
+  const toggleCategory = (category: string) =>
+    setOpenCategories((current) => {
+      const next = new Set(current);
+      if (!next.delete(category)) next.add(category);
+      return next;
+    });
+  const showTooltip = (event: PointerEvent, text: TooltipText) => {
     setTooltip({
+      ...text,
       x: Math.max(8, Math.min(event.clientX + 14, window.innerWidth - TOOLTIP_WIDTH - 8)),
       y: Math.min(event.clientY + 14, window.innerHeight - TOOLTIP_HEIGHT),
-      skill: skill.name,
-      profile: profiles[index].id,
-      fit: fitsOf(skill)[index],
     });
   };
 
@@ -116,20 +135,32 @@ export function ProfileFitView({
           {!nested && <small>{skill.categoryPath.join(' / ') || TOP_LEVEL}</small>}
         </button>
       </th>
-      {fitsOf(skill).map((fit, index) => (
-        <td
-          className={`fit-cell fit-${fit.band}`}
-          key={profiles[index].id}
-          onClick={() => onSelectSkill(skill.id)}
-          onPointerLeave={() => setTooltip(null)}
-          onPointerMove={(event) => showTooltip(event, skill, index)}
-        >
-          <span className="visually-hidden">
-            {BAND_LABELS[fit.band]}
-            {fit.words.length > 0 && `: ${fit.words.join(', ')}`}
-          </span>
-        </td>
-      ))}
+      {fitsOf(skill).map((fit, index) => {
+        const value = points(fit);
+        const note =
+          fit.words.length > 0
+            ? `Matching words: ${fit.words.slice(0, 6).join(', ')}`
+            : 'The role description shares no words with this skill.';
+        return (
+          <td
+            className="fit-cell"
+            key={profiles[index].id}
+            onClick={() => onSelectSkill(skill.id)}
+            onPointerLeave={() => setTooltip(null)}
+            onPointerMove={(event) =>
+              showTooltip(event, {
+                title: skill.name,
+                detail: `${BAND_LABELS[fit.band]} for ${profiles[index].id}: ${value}`,
+                note,
+              })
+            }
+            style={cellStyle(value)}
+          >
+            {value}
+            <span className="visually-hidden">. {note}</span>
+          </td>
+        );
+      })}
     </tr>
   );
 
@@ -140,37 +171,30 @@ export function ProfileFitView({
         <th scope="row">
           <button
             aria-expanded={open}
-            onClick={() =>
-              setOpenCategories((current) => {
-                const next = new Set(current);
-                if (!next.delete(category)) next.add(category);
-                return next;
-              })
-            }
+            onClick={() => toggleCategory(category)}
             type="button"
           >
             {open ? '▾' : '▸'} {category} <span>({members.length})</span>
           </button>
         </th>
         {profiles.map((profile, index) => {
-          const count = (band: ProfileFit['band']) =>
-            members.filter((skill) => fitsOf(skill)[index]?.band === band).length;
-          const good = count('strong') + count('medium');
+          const best = members.reduce((a, b) => (fitsOf(b)[index].score > fitsOf(a)[index].score ? b : a));
+          const good = members.filter((skill) => ['medium', 'strong'].includes(fitsOf(skill)[index].band)).length;
+          const value = points(fitsOf(best)[index]);
+          const note = `Best: ${best.name}. ${good} of ${members.length} skills are a medium or strong fit.`;
           return (
-            <td className="fit-summary" key={profile.id}>
-              <span aria-hidden="true">{good || '–'}</span>
-              <span className="visually-hidden">
-                {good} of {members.length} a medium or strong fit
-              </span>
-              <div className="fit-mix">
-                {MIX_BANDS.map((band) => (
-                  <div
-                    className={`fit-${band}`}
-                    key={band}
-                    style={{ width: `${(count(band) / members.length) * 100}%` }}
-                  />
-                ))}
-              </div>
+            <td
+              className="fit-cell"
+              key={profile.id}
+              onClick={() => toggleCategory(category)}
+              onPointerLeave={() => setTooltip(null)}
+              onPointerMove={(event) =>
+                showTooltip(event, { title: category, detail: `Best fit for ${profile.id}: ${value}`, note })
+              }
+              style={cellStyle(value)}
+            >
+              {value}
+              <span className="visually-hidden">. {note}</span>
             </td>
           );
         })}
@@ -190,12 +214,15 @@ export function ProfileFitView({
     <div className="profile-fit">
       <div className="profile-fit-bar">
         <div className="profile-fit-legend">
-          {(['none', 'weak', 'medium', 'strong'] as const).map((band) => (
-            <span key={band}>
-              <span className={`fit-swatch ${band === 'none' ? 'none' : `fit-${band}`}`} />
-              {BAND_LABELS[band]}
-            </span>
-          ))}
+          <span>Fit score</span>
+          <span>0</span>
+          <span aria-hidden="true" className="fit-ramp">
+            {RAMP.map((color) => (
+              <span key={color} style={{ background: color }} />
+            ))}
+          </span>
+          <span>{(RAMP.length - 1) * STEP_SIZE}+</span>
+          <span>Darker is a stronger fit</span>
         </div>
         <div className="profile-fit-actions">
           {ranked ? (
@@ -222,7 +249,7 @@ export function ProfileFitView({
             <tr>
               <th scope="col">
                 {ranked ? `${ranked.length} skills for ${rankedProfileId}, best fit first` : 'Skill'}
-                {!ranked && <small>category rows count medium and strong fits</small>}
+                {!ranked && <small>category rows show their best skill</small>}
               </th>
               {profiles.map((profile, index) => {
                 const twin = profiles.slice(0, index).find((other) => other.description === profile.description);
@@ -249,20 +276,16 @@ export function ProfileFitView({
       </div>
 
       <p className="muted">
-        Based on matching words, not on what each profile has installed. A blank row means no role description comes
-        close to that skill. Roles saved {new Date(roles.generatedAt).toLocaleDateString()}.
+        Based on matching words, not on what each profile has installed. A row of low scores means no role description
+        comes close to that skill. Roles saved {new Date(roles.generatedAt).toLocaleDateString()}.
       </p>
 
       {/* On <body>, because the panel's backdrop-filter would offset fixed positions inside it. */}
       {tooltip && createPortal(
         <div className="fit-tooltip" style={{ left: tooltip.x, top: tooltip.y }}>
-          <strong>{tooltip.skill}</strong>
-          {BAND_LABELS[tooltip.fit.band]} for {tooltip.profile}
-          <span>
-            {tooltip.fit.words.length > 0
-              ? `Matching words: ${tooltip.fit.words.slice(0, 6).join(', ')}`
-              : 'The role description shares no words with this skill.'}
-          </span>
+          <strong>{tooltip.title}</strong>
+          {tooltip.detail}
+          <span>{tooltip.note}</span>
         </div>,
         document.body,
       )}
