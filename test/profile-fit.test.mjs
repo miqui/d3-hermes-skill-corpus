@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { readProfileRoles } from '../scripts/lib/profile-roles.mjs';
-import { fitBand, inScopeText, scoreProfileFit } from '../src/lib/profileFit.mjs';
+import { fitBand, inScopeText, scoreProfileFit, usableProfileRoles } from '../src/lib/profileFit.mjs';
 
 const skill = (id, overrides = {}) => ({
   id,
@@ -63,6 +63,16 @@ test('scoreProfileFit: identical roles score the same, and missing fields are to
   assert.deepEqual(dev, dev2);
   assert.equal(empty.score, 0);
   assert.equal(scoreProfileFit([], []).size, 0);
+});
+
+test('usableProfileRoles: one invalid entry rejects the snapshot', () => {
+  const dev = { id: 'dev', description: 'Python' };
+  const valid = { generatedAt: '2026-01-01T00:00:00Z', profiles: [dev] };
+  assert.equal(usableProfileRoles(valid), valid);
+
+  const badEntries = [null, 'dev', {}, { id: 'dev' }, { description: 'x' }, { id: '', description: 'x' }, { id: 1, description: 'x' }];
+  for (const entry of badEntries) assert.equal(usableProfileRoles({ profiles: [dev, entry] }), null);
+  for (const value of [null, [], {}, { profiles: [] }, { profiles: 'dev' }]) assert.equal(usableProfileRoles(value), null);
 });
 
 test('fitBand: thresholds are inclusive', () => {

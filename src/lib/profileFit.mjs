@@ -23,6 +23,16 @@ const STOP_WORDS = new Set(
   ).split(' '),
 );
 
+/** The snapshot can be edited by hand, so one bad entry rejects it here instead of breaking every view. */
+export function usableProfileRoles(value) {
+  const profiles = value?.profiles;
+  const usable =
+    Array.isArray(profiles) &&
+    profiles.length > 0 &&
+    profiles.every((profile) => profile?.id && typeof profile.id === 'string' && typeof profile.description === 'string');
+  return usable ? value : null;
+}
+
 /** Drops the parts of a role that say what to leave to others, or how to report back. */
 export function inScopeText(description) {
   return String(description ?? '')
