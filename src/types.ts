@@ -56,7 +56,15 @@ export type RelatedSkillReference = {
   skillId: string | null;
 };
 
-export type DiagramType = 'tree' | 'sunburst' | 'circle-pack' | 'force-tree' | 'edge-bundle' | 'profile-fit';
+export type DiagramType =
+  | 'tree'
+  | 'sunburst'
+  | 'circle-pack'
+  | 'force-tree'
+  | 'edge-bundle'
+  | 'profile-fit'
+  | 'profile-constellation'
+  | 'fit-lanes';
 
 export type SkillLink = {
   source: string;

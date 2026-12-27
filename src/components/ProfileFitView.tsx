@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { createPortal } from 'react-dom';
 import type { ProfileFit, ProfileRoles, SkillRecord } from '../types';
+import {
+  BAND_LABELS,
+  FitTooltip,
+  MissingRoles,
+  points,
+  tooltipPosition,
+  twinOf,
+  wordsNote,
+  type TooltipState,
+} from './profileFitShared';
 
 type ProfileFitViewProps = {
   skills: SkillRecord[];
@@ -11,18 +20,7 @@ type ProfileFitViewProps = {
   onSelectSkill: (skillId: string) => void;
 };
 
-type TooltipText = { title: string; detail: string; note: string };
-type Tooltip = TooltipText & { x: number; y: number };
-
 const TOP_LEVEL = 'top level';
-const TOOLTIP_WIDTH = 260;
-const TOOLTIP_HEIGHT = 110;
-const BAND_LABELS: Record<ProfileFit['band'], string> = {
-  none: 'Little or no match',
-  weak: 'Weak fit',
-  medium: 'Medium fit',
-  strong: 'Strong fit',
-};
 
 // One hue from pale to dark, five points per step. Real scores rarely pass 60, so the last step is "60 or more".
 const RAMP = [
@@ -31,8 +29,6 @@ const RAMP = [
 ];
 const STEP_SIZE = 5;
 const FIRST_DARK_STEP = 9; // from here white text is easier to read than black
-
-const points = (fit: ProfileFit) => Math.round(fit.score * 100);
 
 function cellStyle(value: number) {
   const step = Math.min(RAMP.length - 1, Math.floor(value / STEP_SIZE));
@@ -64,7 +60,7 @@ export function ProfileFitView({
   const revealedSkillIdRef = useRef<string | null>(null);
   const [openCategories, setOpenCategories] = useState<Set<string>>(new Set());
   const [rankedProfileId, setRankedProfileId] = useState<string | null>(null);
-  const [tooltip, setTooltip] = useState<Tooltip | null>(null);
+  const [tooltip, setTooltip] = useState<TooltipState | null>(null);
 
   const groups = useMemo(() => groupByCategory(skills), [skills]);
   const profiles = roles?.profiles ?? [];
@@ -98,15 +94,7 @@ export function ProfileFitView({
     else if (box.bottom > view.bottom) scroller.scrollTop += box.bottom - view.bottom + 8;
   }, [openCategories, rankedProfileId, selectedSkillId]);
 
-  if (!roles || !fitBySkillId) {
-    return (
-      <div className="tree-empty-state">
-        <p>
-          No profile role descriptions found. Run <code>npm run profiles:snapshot</code>, then reload the page.
-        </p>
-      </div>
-    );
-  }
+  if (!roles || !fitBySkillId) return <MissingRoles />;
 
   const fitsOf = (skill: SkillRecord) => fitBySkillId.get(skill.id) ?? [];
   const toggleCategory = (category: string) =>
@@ -115,13 +103,8 @@ export function ProfileFitView({
       if (!next.delete(category)) next.add(category);
       return next;
     });
-  const showTooltip = (event: PointerEvent, text: TooltipText) => {
-    setTooltip({
-      ...text,
-      x: Math.max(8, Math.min(event.clientX + 14, window.innerWidth - TOOLTIP_WIDTH - 8)),
-      y: Math.min(event.clientY + 14, window.innerHeight - TOOLTIP_HEIGHT),
-    });
-  };
+  const showTooltip = (event: PointerEvent, text: Omit<TooltipState, 'x' | 'y'>) =>
+    setTooltip({ ...text, ...tooltipPosition(event) });
 
   const renderSkill = (skill: SkillRecord, nested: boolean) => (
     <tr
@@ -137,10 +120,7 @@ export function ProfileFitView({
       </th>
       {fitsOf(skill).map((fit, index) => {
         const value = points(fit);
-        const note =
-          fit.words.length > 0
-            ? `Matching words: ${fit.words.slice(0, 6).join(', ')}`
-            : 'The role description shares no words with this skill.';
+        const note = wordsNote(fit);
         return (
           <td
             className="fit-cell"
@@ -252,7 +232,7 @@ export function ProfileFitView({
                 {!ranked && <small>category rows show their best skill</small>}
               </th>
               {profiles.map((profile, index) => {
-                const twin = profiles.slice(0, index).find((other) => other.description === profile.description);
+                const twin = twinOf(profiles, index);
                 return (
                   <th aria-sort={index === rankedIndex ? 'descending' : undefined} key={profile.id} scope="col">
                     <button
@@ -280,15 +260,7 @@ export function ProfileFitView({
         comes close to that skill. Roles saved {new Date(roles.generatedAt).toLocaleDateString()}.
       </p>
 
-      {/* On <body>, because the panel's backdrop-filter would offset fixed positions inside it. */}
-      {tooltip && createPortal(
-        <div className="fit-tooltip" style={{ left: tooltip.x, top: tooltip.y }}>
-          <strong>{tooltip.title}</strong>
-          {tooltip.detail}
-          <span>{tooltip.note}</span>
-        </div>,
-        document.body,
-      )}
+      <FitTooltip tooltip={tooltip} />
     </div>
   );
 }

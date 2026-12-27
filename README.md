@@ -13,6 +13,7 @@ Phase 1 local-only MVP for exploring the Hermes skill corpus as an interactive D
 - Highlights related skills in the tree when a skill is selected
 - Draws related and overlapping skills across categories in the "Skill links" view (radial edge bundling)
 - Shows how well each skill matches each Hermes profile's role in the "Profile fit" view (matrix heatmap)
+- Draws the same fit as a "Constellation" (which skills belong to one profile, which are shared) and as "Fit lanes" (the best skills for each profile)
 - Lists merge candidates: pairs of skills that look alike, to help avoid skill sprawl
 - Shows a markdown preview for the selected skill body
 - Runs locally with Vite during development
@@ -118,6 +119,13 @@ The **Profile fit** view is a grid of skills (rows, grouped by category) and Her
 - Click a category to open it. Its own cells show the score of its best skill; hover one to see which skill that is and how many are a medium or strong fit.
 - Click a profile name to get a ranked shortlist for that profile.
 - Profiles with the same role text always get the same scores, and are marked as such.
+
+Two more views draw the same scores. Blue skills are a medium or strong fit (25 or more) for one profile, and orange skills for two or more.
+
+- **Constellation**: skills gather around the profiles they fit, and shared skills sit in between. A bigger dot or a thicker link is a stronger fit; positions are approximate. Hover a profile to see its skills, or click it to keep that focus. Skills that are not a medium or strong fit for any profile are not drawn; open the list below the diagram to see them.
+- **Fit lanes**: one lane per profile, with each skill placed by its score. Hover a skill to compare its scores across profiles. Scores under 10 are counted, not drawn.
+
+Searching hides skills in these views without moving the others.
 
 Fit is a word match, not a judgement of quality, and it does not show which skills a profile has installed. A row of low scores only means that no role description comes close to that skill, not that the skill is unneeded.
 

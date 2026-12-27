@@ -8,6 +8,8 @@ import type { CorpusNode, DiagramType, ProfileRoles, RelatedSkillReference, Skil
 import { CirclePackingView } from './components/CirclePackingView';
 import { EdgeBundleView } from './components/EdgeBundleView';
 import { ForceTreeView } from './components/ForceTreeView';
+import { FitLanesView } from './components/FitLanesView';
+import { ProfileConstellationView } from './components/ProfileConstellationView';
 import { ProfileFitView } from './components/ProfileFitView';
 import { TreeView } from './components/TreeView';
 import { SunburstView } from './components/SunburstView';
@@ -317,7 +319,11 @@ function App() {
                       ? 'Skills sit around the ring by category, and curves join skills that relate to each other. Hover to preview links, click to select, scroll to zoom in on names, drag to pan.'
                       : diagramType === 'profile-fit'
                         ? 'Each cell shows how closely a skill matches a profile’s role description. Open a category to see its skills, or click a profile name to rank skills for it.'
-                        : 'Search by skill name or tag, then scroll or pinch to zoom, drag to pan, drag nodes to rearrange the layout, click folders to expand or collapse, or click skills to inspect details.'}
+                        : diagramType === 'profile-constellation'
+                          ? 'Skills gather around the profiles whose role they fit, and shared skills sit in between. Hover to trace links, click a profile to focus on it, scroll to zoom in on names, drag to pan.'
+                          : diagramType === 'fit-lanes'
+                            ? 'One lane per profile, with the best fits on the right. Hover a skill to compare it across profiles, or click it to inspect details.'
+                            : 'Search by skill name or tag, then scroll or pinch to zoom, drag to pan, drag nodes to rearrange the layout, click folders to expand or collapse, or click skills to inspect details.'}
             </p>
           </div>
 
@@ -364,6 +370,20 @@ function App() {
                 type="button"
               >
                 Profile fit
+              </button>
+              <button
+                className={diagramType === 'profile-constellation' ? 'active' : ''}
+                onClick={() => setDiagramType('profile-constellation')}
+                type="button"
+              >
+                Constellation
+              </button>
+              <button
+                className={diagramType === 'fit-lanes' ? 'active' : ''}
+                onClick={() => setDiagramType('fit-lanes')}
+                type="button"
+              >
+                Fit lanes
               </button>
             </div>
             <label className="search-field" htmlFor="skill-search">
@@ -421,6 +441,24 @@ function App() {
                 searching={Boolean(normalizedSearchTerm)}
                 selectedSkillId={selectedSkillId}
                 skills={filteredSkills}
+              />
+            ) : diagramType === 'profile-constellation' ? (
+              <ProfileConstellationView
+                fitBySkillId={profileFit}
+                onSelectSkill={handleSelectSkill}
+                roles={profileRoles}
+                selectedSkillId={selectedSkillId}
+                skills={corpus.skills}
+                visibleSkillIds={filteredSkillIds}
+              />
+            ) : diagramType === 'fit-lanes' ? (
+              <FitLanesView
+                fitBySkillId={profileFit}
+                onSelectSkill={handleSelectSkill}
+                roles={profileRoles}
+                selectedSkillId={selectedSkillId}
+                skills={corpus.skills}
+                visibleSkillIds={filteredSkillIds}
               />
             ) : (
               <ForceTreeView
