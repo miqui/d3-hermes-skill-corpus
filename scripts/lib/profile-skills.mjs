@@ -150,11 +150,21 @@ function copiedCount(use, bornMs, { older, unordered, savedCount }) {
   return Math.max(shared, copied);
 }
 
+/** The copied uses according to the last snapshot, or NaN if it cannot tell: that is never <= a count. */
+function savedCount({ saved }, use, recordsNotCovered) {
+  if (!saved || !use.created) return NaN;
+  // Not in the snapshot: the skill had no uses yet, so none were copied.
+  const count = saved.copiedUses?.[use.created] ?? 0;
+  // But none could be found either if the original was not in that snapshot.
+  return count === 0 && recordsNotCovered.some((other) => haveSameOrigin(other, use)) ? NaN : count;
+}
+
 /** Exported for the tests: a folder without a creation date cannot be made on every computer. */
 export function dropCopiedUses(profiles, previous) {
   recognizeProfiles(profiles, previous);
   // Not every file system records when a folder was created. The order of the list says nothing about age.
   const isOrdered = (a, b) => a.bornMs > 0 && b.bornMs > 0 && a.bornMs !== b.bornMs;
+  const covered = new Set(previous.map(({ id }) => id));
   const results = profiles.map((profile) => {
     const others = profiles.filter((other) => other !== profile);
     const older = others.filter((other) => isOrdered(other, profile) && other.bornMs < profile.bornMs);
@@ -163,11 +173,10 @@ export function dropCopiedUses(profiles, previous) {
     const copiedUses = {}; // by creation date, because the names of skills outside the corpus must not be saved
     for (const [name, use] of profile.uses) {
       const recordsIn = (list) => list.flatMap(({ uses }) => uses.get(name) ?? []);
-      const savedCount = profile.saved?.copiedUses?.[use.created];
       const count = copiedCount(use, profile.bornMs, {
         older: recordsIn(older),
         unordered: recordsIn(unordered),
-        savedCount: savedCount > 0 ? savedCount : NaN, // NaN compares as "not known"
+        savedCount: savedCount(profile, use, recordsIn(others.filter(({ id }) => !covered.has(id)))),
       });
       if (use.created) copiedUses[use.created] = count;
       if (use.count > count) own.set(name, { ...use, count: use.count - count });

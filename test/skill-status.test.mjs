@@ -187,7 +187,7 @@ const day = (date) => Date.parse(date);
 /** Profiles as [id, date of its folder or 0, uses of one skill, last use, creation date of that record]. */
 function count(profiles, previous = []) {
   const list = profiles.map(([id, folder, uses, last, created = '2026-01-01']) => ({
-    id, folderMs: folder && day(folder), uses: new Map([['a', { count: uses, last, created }]]),
+    id, folderMs: folder && day(folder), uses: new Map(uses > 0 ? [['a', { count: uses, last, created }]] : []),
   }));
   dropCopiedUses(list, previous);
   return Object.assign(list, { own: Object.fromEntries(list.map(({ id, totalUses }) => [id, totalUses])) });
@@ -214,6 +214,16 @@ test('dropCopiedUses: another profile with the same name does not inherit saved 
   assert.equal(recreated(60, '2026-10-01T00:00:00Z', '2026-09-02'), 60);
   assert.equal(recreated(70, '2026-08-01T00:00:00Z'), 0);
   assert.equal(recreated(71, '2026-10-01T00:00:00Z'), 1);
+});
+
+test('dropCopiedUses: uses of a skill that was unused at the last snapshot all count', () => {
+  const folders = { dev: '2026-05-01', clone: '2026-07-01' };
+  const at = (dev, clone, previous) =>
+    count([['dev', folders.dev, dev, dev ? '2026-09-02T00:00:00Z' : ''], ['clone', folders.clone, clone, clone ? '2026-09-01T00:00:00Z' : '']], previous);
+  for (const first of [at(0, 0), at(0, 1)]) assert.deepEqual(at(5, 3, first).own, { dev: 5, clone: 3 });
+  // A saved 0 proves nothing about an original that the snapshot did not cover yet.
+  const alone = count([['clone', folders.clone, 58, LATER]]);
+  assert.deepEqual(count([['dev', folders.dev, 57, EARLY], ['clone', folders.clone, 59, LATER]], alone).own, { dev: 57, clone: 2 });
 });
 
 test('dropCopiedUses: without folder dates, only uses no other profile can account for count, in any order', () => {
