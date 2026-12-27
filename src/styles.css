@@ -227,7 +227,7 @@ input {
   border: none;
   background: transparent;
   color: #94a3b8;
-  padding: 8px 14px;
+  padding: 8px 10px;
   border-radius: 9px;
   font-size: 0.88rem;
   font-weight: 600;
@@ -624,7 +624,7 @@ input {
   align-items: center;
 }
 
-.profile-fit-legend > :first-child {
+.profile-fit .profile-fit-legend > :first-child {
   color: #e2e8f0;
   font-weight: 600;
 }
@@ -795,6 +795,230 @@ input {
 
 .fit-tooltip span {
   color: #94a3b8;
+}
+
+/* Profile constellation and fit lanes. Same two colours as the skill links view, checked for colour blindness. */
+.fit-diagram {
+  --fit-one: #338ced;
+  --fit-shared: #e76624;
+  --fit-weak: #64748b;
+}
+
+.fit-diagram-wrapper {
+  position: relative;
+  height: clamp(480px, 62vh, 720px);
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: 16px;
+  background: rgba(2, 6, 23, 0.5);
+}
+
+.fit-diagram-wrapper.lanes {
+  overflow: auto;
+}
+
+.fit-diagram-wrapper svg {
+  display: block;
+}
+
+.constellation-svg {
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.constellation-svg:active {
+  cursor: grabbing;
+}
+
+.fit-diagram .profile-fit-legend {
+  gap: 6px 16px;
+}
+
+.fit-key {
+  color: #e2e8f0;
+  white-space: nowrap;
+}
+
+.fit-key::before {
+  content: '';
+  display: inline-block;
+  margin-right: 6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--fit-one);
+}
+
+.fit-key.shared::before {
+  background: var(--fit-shared);
+}
+
+.fit-key.weak::before {
+  background: var(--fit-weak);
+}
+
+.fit-dot {
+  fill: var(--fit-one);
+  stroke: #070d1f;
+  stroke-width: 1.5;
+  cursor: pointer;
+}
+
+.fit-dot.shared {
+  fill: var(--fit-shared);
+}
+
+.fit-dot.weak {
+  fill: var(--fit-weak);
+}
+
+.fit-dot.selected {
+  stroke: #ffffff;
+  stroke-width: 2.5;
+}
+
+.fit-link {
+  fill: none;
+  stroke: var(--fit-one);
+  stroke-linecap: round;
+  stroke-opacity: 0.4;
+}
+
+.fit-link.shared {
+  stroke: var(--fit-shared);
+}
+
+.fit-link.active {
+  stroke-opacity: 0.9;
+}
+
+.fit-dot,
+.fit-link,
+.fit-dot-label {
+  transition: opacity 120ms ease;
+}
+
+.dimmed {
+  opacity: 0.12;
+}
+
+.fit-dot-label {
+  fill: #e2e8f0;
+  font-size: 11px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.fit-dot-label,
+.fit-hub-name,
+.lane-score {
+  paint-order: stroke;
+  stroke: #070d1f;
+  stroke-linejoin: round;
+}
+
+.fit-hub {
+  cursor: pointer;
+  outline: none;
+}
+
+.fit-hub-glow {
+  pointer-events: none;
+}
+
+.fit-hub-disc {
+  fill: #1e293b;
+  stroke: #cbd5e1;
+  stroke-width: 2;
+}
+
+.fit-hub:hover .fit-hub-disc,
+.fit-hub[aria-pressed='true'] .fit-hub-disc {
+  fill: #4338ca;
+  stroke: #ffffff;
+}
+
+.fit-hub:focus-visible .fit-hub-disc {
+  stroke: #facc15;
+  stroke-width: 4;
+}
+
+.fit-hub-count {
+  fill: #f8fafc;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.fit-hub-name {
+  fill: #f8fafc;
+  font-size: 15px;
+  font-weight: 700;
+  stroke-width: 4;
+}
+
+.lane-line {
+  stroke: rgba(148, 163, 184, 0.22);
+}
+
+.lane-tick {
+  fill: #94a3b8;
+  font-size: 12px;
+}
+
+.lane-name {
+  fill: #f8fafc;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.lane-focus {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2;
+  stroke-opacity: 0.7;
+  pointer-events: none;
+}
+
+.lane-focus.hovered {
+  stroke-opacity: 1;
+}
+
+.lane-score {
+  fill: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  stroke-width: 4;
+  pointer-events: none;
+}
+
+.unlinked-skills {
+  margin-top: 10px;
+  color: #94a3b8;
+  font-size: 0.88rem;
+}
+
+.unlinked-skills summary {
+  color: #e2e8f0;
+  cursor: pointer;
+}
+
+.unlinked-skills ul {
+  max-height: 260px;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow: auto;
+  columns: 200px;
+  list-style: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fit-dot,
+  .fit-link,
+  .fit-dot-label {
+    transition: none;
+  }
 }
 
 .visually-hidden {
