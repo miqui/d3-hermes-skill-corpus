@@ -14,12 +14,15 @@ import {
   type SimulationLinkDatum,
   type SimulationNodeDatum,
 } from 'd3';
+import type { SkillMarkers } from '../lib/skillStatus.mjs';
 import type { CorpusNode, VisibleNode } from '../types';
+import { markerNote, paintMarkers } from './SkillMarker';
 
 type ForceTreeViewProps = {
   nodes: VisibleNode[];
   expandedIds: Set<string>;
   highlightedSkillIds: Set<string>;
+  markers: SkillMarkers | null; // null when switched off
   selectedSkillId: string | null;
   onNodeClick: (node: CorpusNode) => void;
 };
@@ -47,6 +50,7 @@ function nodeColor(node: CorpusNode) {
 export function ForceTreeView({
   expandedIds,
   highlightedSkillIds,
+  markers,
   nodes,
   onNodeClick,
   selectedSkillId,
@@ -65,6 +69,9 @@ export function ForceTreeView({
   selectedSkillIdRef.current = selectedSkillId;
   const highlightedSkillIdsRef = useRef(highlightedSkillIds);
   highlightedSkillIdsRef.current = highlightedSkillIds;
+  const markersRef = useRef(markers);
+  markersRef.current = markers;
+  const applyMarkersRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -129,9 +136,10 @@ export function ForceTreeView({
         node.data.type === 'skill'
           ? node.data.description ?? 'skill'
           : `${node.hasChildren ? 'Folder' : 'Group'} · ${node.isExpanded ? 'click to collapse' : 'click to expand'}`;
-      tooltip.innerHTML = `<strong></strong><span></span>`;
+      tooltip.innerHTML = `<strong></strong><span></span><span class="tooltip-status"></span>`;
       tooltip.querySelector('strong')!.textContent = node.data.name;
       tooltip.querySelector('span')!.textContent = detail;
+      tooltip.querySelector('.tooltip-status')!.textContent = markerNote(markersRef.current, node.data);
       tooltip.style.left = `${Math.min(event.clientX - bounds.left + 14, width - 220)}px`;
       tooltip.style.top = `${event.clientY - bounds.top + 14}px`;
       tooltip.style.opacity = '1';
@@ -190,6 +198,11 @@ export function ForceTreeView({
       .attr('dy', '0.35em')
       .attr('x', (entry) => (entry.hasChildren ? 18 : 15))
       .text((entry) => entry.data.name);
+
+    const marker = node
+      .filter((entry) => Boolean(entry.data.skillId))
+      .append('path')
+      .attr('transform', 'translate(8,-8) scale(4.5)');
 
     const simulation = forceSimulation(forceNodes)
       .force(
@@ -281,9 +294,14 @@ export function ForceTreeView({
     applyHighlight();
     applyHighlightRef.current = applyHighlight;
 
+    const applyMarkers = () => paintMarkers(marker, markersRef.current, (node) => node.data.skillId);
+    applyMarkers();
+    applyMarkersRef.current = applyMarkers;
+
     return () => {
       simulation.stop();
       applyHighlightRef.current = null;
+      applyMarkersRef.current = null;
       fitToViewRef.current = null;
       zoomByRef.current = null;
       svg.on('.zoom', null);
@@ -294,6 +312,10 @@ export function ForceTreeView({
   useEffect(() => {
     applyHighlightRef.current?.();
   }, [highlightedSkillIds, selectedSkillId]);
+
+  useEffect(() => {
+    applyMarkersRef.current?.();
+  }, [markers]);
 
   return (
     <div className="force-tree-wrapper" ref={containerRef}>

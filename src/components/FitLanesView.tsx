@@ -16,9 +16,10 @@ import {
   type ProfileDiagramProps,
   type TooltipState,
 } from './profileFitShared';
+import { SkillMarker } from './SkillMarker';
 
 const SHOWN_MINIMUM = 0.1; // a weak fit, see fitBand
-const DOT_RADIUS = 4.5;
+const DOT_RADIUS = 5.5; // leaves a ring of fit colour around the marker
 const AXIS_HEIGHT = 30;
 const NAME_WIDTH = 132;
 const RIGHT_SPACE = 24;
@@ -40,6 +41,7 @@ const shorten = (text: string) => (text.length > 15 ? `${text.slice(0, 14)}…` 
 
 export function FitLanesView({
   fitBySkillId,
+  markers,
   onSelectSkill,
   roles,
   selectedSkillId,
@@ -121,6 +123,7 @@ export function FitLanesView({
       title: dot.skill.name,
       detail: `${BAND_LABELS[fits[lane].band]} for ${profiles[lane].id}: ${points(fits[lane])}`,
       note: wordsNote(fits[lane]),
+      status: markers?.describe(dot.skill.id, profiles[lane].id),
       ...tooltipPosition(event),
     });
   };
@@ -201,6 +204,12 @@ export function FitLanesView({
                     r={dot.skill.id === focusId ? DOT_RADIUS + 1.5 : DOT_RADIUS}
                   />
                 ))}
+                {markers &&
+                  dots.map((dot) => (
+                    <g className={dot.skill.id === hoveredSkillId ? undefined : dimmed.trim()} key={dot.skill.id}>
+                      <SkillMarker r={2.3} status={markers.status(dot.skill.id, profiles[lane].id)} x={dot.x} y={dot.y} />
+                    </g>
+                  ))}
                 {dots.map((dot) => {
                   const corner = labels[lane].get(dot.skill.id);
                   return (
@@ -234,7 +243,7 @@ export function FitLanesView({
           selectedSkillId &&
           !layout.lanes.some((dots) => dots.some((dot) => dot.skill.id === selectedSkillId)) &&
           `${skills.find((skill) => skill.id === selectedSkillId)?.name} is selected but scores under 10 for every profile, so it is not drawn. `}
-        Based on matching words, not on what each profile has installed. Scores under 10 are counted, not drawn. Roles
+        Fit is based on matching words, not on what each profile has installed. Scores under 10 are counted, not drawn. Roles
         saved {new Date(roles.generatedAt).toLocaleDateString()}.
       </p>
       <FitTooltip tooltip={tooltip} />

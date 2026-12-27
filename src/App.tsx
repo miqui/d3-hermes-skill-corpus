@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { hierarchy, tree as d3Tree, type HierarchyNode } from 'd3';
 import { loadCorpus } from './lib/loadCorpus';
-import { loadProfileRoles } from './lib/loadProfileRoles';
+import { loadProfileRoles, loadProfileSkills } from './lib/loadProfileSnapshots';
 import { scoreProfileFit } from './lib/profileFit.mjs';
 import { buildRelatedLinks } from './lib/skillRelations.mjs';
-import type { CorpusNode, DiagramType, ProfileRoles, RelatedSkillReference, SkillCorpus, SkillOverlap, SkillRecord, VisibleNode } from './types';
+import { ALL_PROFILES, createMarkers } from './lib/skillStatus.mjs';
+import type { CorpusNode, DiagramType, ProfileRoles, ProfileSkills, RelatedSkillReference, SkillCorpus, SkillOverlap, SkillRecord, VisibleNode } from './types';
 import { CirclePackingView } from './components/CirclePackingView';
 import { EdgeBundleView } from './components/EdgeBundleView';
 import { ForceTreeView } from './components/ForceTreeView';
 import { FitLanesView } from './components/FitLanesView';
 import { ProfileConstellationView } from './components/ProfileConstellationView';
 import { ProfileFitView } from './components/ProfileFitView';
+import { MarkerBar } from './components/SkillMarker';
 import { TreeView } from './components/TreeView';
 import { SunburstView } from './components/SunburstView';
 import { DetailsPanel } from './components/DetailsPanel';
@@ -105,6 +107,8 @@ function App() {
   const [overlaps, setOverlaps] = useState<SkillOverlap[] | null>(null); // null until scored
   const [overlapsFailed, setOverlapsFailed] = useState(false);
   const [profileRoles, setProfileRoles] = useState<ProfileRoles | null>(null); // null when there is no snapshot
+  const [profileSkills, setProfileSkills] = useState<ProfileSkills | null>(null); // null when there is no snapshot
+  const [markerScope, setMarkerScope] = useState<string | null>(ALL_PROFILES); // a profile id, or null for no markers
 
   useEffect(() => {
     loadCorpus()
@@ -120,6 +124,7 @@ function App() {
 
   useEffect(() => {
     loadProfileRoles().then(setProfileRoles);
+    loadProfileSkills().then(setProfileSkills);
   }, []);
 
   const skillsById = useMemo(() => {
@@ -132,6 +137,11 @@ function App() {
   const profileFit = useMemo(
     () => (corpus && profileRoles ? scoreProfileFit(corpus.skills, profileRoles.profiles) : null),
     [corpus, profileRoles],
+  );
+
+  const markers = useMemo(
+    () => (profileSkills && markerScope ? createMarkers(profileSkills, markerScope) : null),
+    [markerScope, profileSkills],
   );
 
   const relatedLinks = useMemo(() => (corpus ? buildRelatedLinks(corpus.skills) : []), [corpus]);
@@ -402,11 +412,19 @@ function App() {
             </div>
           </div>
 
+          <MarkerBar
+            markers={markers}
+            onScopeChange={setMarkerScope}
+            snapshot={profileSkills}
+            visibleSkillIds={filteredSkillIds}
+          />
+
           {filteredTree && visibleNodes.length > 0 ? (
             diagramType === 'tree' ? (
               <TreeView
                 expandedIds={effectiveExpandedIds}
                 highlightedSkillIds={relatedSkillIds}
+                markers={markers}
                 nodes={visibleNodes}
                 onNodeClick={toggleNode}
                 selectedSkillId={selectedSkillId}
@@ -414,6 +432,7 @@ function App() {
             ) : diagramType === 'sunburst' ? (
               <SunburstView
                 highlightedSkillIds={relatedSkillIds}
+                markers={markers}
                 onSelectSkill={handleSelectSkill}
                 selectedSkillId={selectedSkillId}
                 tree={filteredTree}
@@ -421,12 +440,14 @@ function App() {
             ) : diagramType === 'circle-pack' ? (
               <CirclePackingView
                 highlightedSkillIds={relatedSkillIds}
+                markers={markers}
                 onSelectSkill={handleSelectSkill}
                 selectedSkillId={selectedSkillId}
                 tree={filteredTree}
               />
             ) : diagramType === 'edge-bundle' ? (
               <EdgeBundleView
+                markers={markers}
                 onSelectSkill={handleSelectSkill}
                 overlaps={overlaps}
                 relatedLinks={relatedLinks}
@@ -436,6 +457,7 @@ function App() {
             ) : diagramType === 'profile-fit' ? (
               <ProfileFitView
                 fitBySkillId={profileFit}
+                markers={markers}
                 onSelectSkill={handleSelectSkill}
                 roles={profileRoles}
                 searching={Boolean(normalizedSearchTerm)}
@@ -445,6 +467,7 @@ function App() {
             ) : diagramType === 'profile-constellation' ? (
               <ProfileConstellationView
                 fitBySkillId={profileFit}
+                markers={markers}
                 onSelectSkill={handleSelectSkill}
                 roles={profileRoles}
                 selectedSkillId={selectedSkillId}
@@ -454,6 +477,7 @@ function App() {
             ) : diagramType === 'fit-lanes' ? (
               <FitLanesView
                 fitBySkillId={profileFit}
+                markers={markers}
                 onSelectSkill={handleSelectSkill}
                 roles={profileRoles}
                 selectedSkillId={selectedSkillId}
@@ -464,6 +488,7 @@ function App() {
               <ForceTreeView
                 expandedIds={effectiveExpandedIds}
                 highlightedSkillIds={relatedSkillIds}
+                markers={markers}
                 nodes={visibleNodes}
                 onNodeClick={toggleNode}
                 selectedSkillId={selectedSkillId}
@@ -487,6 +512,7 @@ function App() {
         <DetailsPanel
           generatedAt={corpus.generatedAt}
           onSelectSkill={handleSelectSkill}
+          profileSkills={profileSkills}
           relatedSkills={relatedSkillReferences}
           selectedSkill={selectedSkill}
         />

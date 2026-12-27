@@ -14,6 +14,7 @@ import {
   type ProfileDiagramProps,
   type TooltipState,
 } from './profileFitShared';
+import { SkillMarker } from './SkillMarker';
 
 const HUB_RADIUS = 30;
 const LABEL_HEIGHT = LABEL_SIZE + 3;
@@ -29,6 +30,7 @@ function linkPath(hub: Point, dot: Point) {
 
 export function ProfileConstellationView({
   fitBySkillId,
+  markers,
   onSelectSkill,
   roles,
   selectedSkillId,
@@ -138,6 +140,7 @@ export function ProfileConstellationView({
       title: nameById.get(dot.id) ?? dot.id,
       detail: dot.profiles.map((index) => `${profiles[index].id} ${points(fits[index])}`).join(' · '),
       note: wordsNote(fits[dot.profiles[0]]),
+      status: markers?.describe(dot.id),
       ...tooltipPosition(event),
     });
   };
@@ -217,6 +220,12 @@ export function ProfileConstellationView({
                   r={dot.r}
                 />
               ))}
+              {markers &&
+                dots.map((dot) => (
+                  <g className={isActive(dot) ? undefined : 'dimmed'} key={dot.id}>
+                    <SkillMarker r={3.4} status={markers.status(dot.id)} x={dot.x + dot.r * 0.75} y={dot.y - dot.r * 0.75} />
+                  </g>
+                ))}
               {layout.hubs.map((hub, index) => {
                 const count = dots.filter((dot) => dot.profiles.includes(index)).length;
                 const twin = twinOf(profiles, index);
@@ -308,7 +317,7 @@ export function ProfileConstellationView({
       )}
       <p className="muted">
         {selectedIsUnlinked && `${nameById.get(selectedSkillId ?? '')} is selected but not drawn here. `}
-        Based on matching words, not on what each profile has installed. A skill that is not drawn is not necessarily
+        Fit is based on matching words, not on what each profile has installed. A skill that is not drawn is not necessarily
         unneeded. Roles saved {new Date(roles.generatedAt).toLocaleDateString()}.
       </p>
       <FitTooltip tooltip={tooltip} />

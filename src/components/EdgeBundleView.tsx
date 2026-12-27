@@ -12,12 +12,15 @@ import {
   zoomTransform,
   type HierarchyPointNode,
 } from 'd3';
+import type { SkillMarkers } from '../lib/skillStatus.mjs';
 import type { CorpusNode, SkillLink } from '../types';
+import { markerNote, paintMarkers } from './SkillMarker';
 
 type EdgeBundleViewProps = {
   tree: CorpusNode;
   relatedLinks: SkillLink[];
   overlaps: SkillLink[] | null; // null until scored
+  markers: SkillMarkers | null; // null when switched off
   selectedSkillId: string | null;
   onSelectSkill: (skillId: string) => void;
 };
@@ -30,7 +33,8 @@ type CategoryBand = { name: string; count: number; start: number; end: number };
 const NO_LINKS: SkillLink[] = [];
 const TOP_LEVEL = 'top level';
 const LABEL_SPACE = 150; // room outside the ring for skill names
-const LABEL_OFFSET = 16;
+const MARKER_OFFSET = 14; // between the category band and the names
+const LABEL_OFFSET = 20;
 const MIN_LABEL_PX = 7.5; // hide ordinary names until zoom makes them this tall on screen
 const FOCUS_LABEL_PX = 11;
 const CATEGORY_CLEARANCE = 0.2; // radians a category name keeps from a skill name
@@ -48,6 +52,7 @@ function truncate(value: string, max = 26) {
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
 export function EdgeBundleView({
+  markers,
   onSelectSkill,
   overlaps,
   relatedLinks,
@@ -67,6 +72,9 @@ export function EdgeBundleView({
   onSelectSkillRef.current = onSelectSkill;
   const selectedSkillIdRef = useRef(selectedSkillId);
   selectedSkillIdRef.current = selectedSkillId;
+  const markersRef = useRef(markers);
+  markersRef.current = markers;
+  const applyMarkersRef = useRef<(() => void) | null>(null);
 
   const links = mode === 'related' ? relatedLinks : overlaps ?? NO_LINKS;
   const visibleLinkCount = useMemo(() => {
@@ -232,6 +240,20 @@ export function EdgeBundleView({
       )
       .text((leaf) => truncate(leaf.data.name));
 
+    const markerSize = Math.max(1.3, Math.min(3, (spacing * (radius + MARKER_OFFSET)) / 2 - 0.5));
+    const marker = g
+      .append('g')
+      .selectAll<SVGPathElement, RingNode>('path')
+      .data(leaves)
+      .join('path')
+      .attr(
+        'transform',
+        (leaf) => `rotate(${(leaf.x * 180) / Math.PI - 90}) translate(${leaf.y + MARKER_OFFSET},0) scale(${markerSize})`,
+      );
+    const applyMarkers = () => paintMarkers(marker, markersRef.current, (leaf) => leaf.data.skillId);
+    applyMarkers();
+    applyMarkersRef.current = applyMarkers;
+
     let scale = 1;
     let hovered: RingNode | null = null;
 
@@ -329,10 +351,11 @@ export function EdgeBundleView({
           applyFocus();
         }
         const bounds = container.getBoundingClientRect();
-        tooltip.innerHTML = `<strong></strong><span></span>`;
+        tooltip.innerHTML = `<strong></strong><span></span><span class="tooltip-status"></span>`;
         tooltip.querySelector('strong')!.textContent = leaf.data.name;
         tooltip.querySelector('span')!.textContent =
           `${categoryOf(leaf)} · ${plural(degreeOf(leaf), mode === 'related' ? 'related skill' : 'overlap')}`;
+        tooltip.querySelector('.tooltip-status')!.textContent = markerNote(markersRef.current, leaf.data);
         tooltip.style.left = `${Math.min(event.clientX - bounds.left + 14, width - 220)}px`;
         tooltip.style.top = `${Math.min(event.clientY - bounds.top + 14, height - 70)}px`;
         tooltip.style.opacity = '1';
@@ -358,6 +381,7 @@ export function EdgeBundleView({
 
     return () => {
       applyFocusRef.current = null;
+      applyMarkersRef.current = null;
       resetViewRef.current = null;
       hideTooltip();
       svg.on('.zoom', null);
@@ -368,6 +392,10 @@ export function EdgeBundleView({
   useEffect(() => {
     applyFocusRef.current?.();
   }, [selectedSkillId]);
+
+  useEffect(() => {
+    applyMarkersRef.current?.();
+  }, [markers]);
 
   return (
     <div className="edge-bundle-wrapper" ref={containerRef}>

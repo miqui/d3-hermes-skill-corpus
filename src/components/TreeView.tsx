@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { select, zoom, zoomIdentity, type ZoomBehavior } from 'd3';
+import type { SkillMarkers } from '../lib/skillStatus.mjs';
 import type { CorpusNode, VisibleNode } from '../types';
+import { markerNote, SkillMarker, skillIdsIn } from './SkillMarker';
 
 type TreeViewProps = {
   nodes: VisibleNode[];
   expandedIds: Set<string>;
   highlightedSkillIds: Set<string>;
+  markers: SkillMarkers | null; // null when switched off
   selectedSkillId: string | null;
   onNodeClick: (node: CorpusNode) => void;
 };
@@ -19,9 +22,16 @@ function nodeColor(node: CorpusNode) {
   return '#10b981';
 }
 
+/** Closed folders hide their skills, so they carry the totals. */
+function folderTotals(markers: SkillMarkers, node: CorpusNode) {
+  const { unused, used } = markers.count(skillIdsIn(node));
+  return [used && `${used} used`, unused && `${unused} never used`].filter(Boolean).join(', ');
+}
+
 export function TreeView({
   expandedIds,
   highlightedSkillIds,
+  markers,
   nodes,
   onNodeClick,
   selectedSkillId,
@@ -122,6 +132,7 @@ export function TreeView({
             const label = node.hasChildren
               ? `${node.data.name} (${isExpanded ? 'collapse' : 'expand'})`
               : node.data.name;
+            const totals = markers && node.hasChildren && !isExpanded ? folderTotals(markers, node.data) : '';
             const nodeClassName = [
               'tree-node',
               isSelected ? 'selected' : '',
@@ -137,6 +148,7 @@ export function TreeView({
                 onClick={() => onNodeClick(node.data)}
                 transform={`translate(${node.y}, ${node.x})`}
               >
+                {markers && <title>{markerNote(markers, node.data)}</title>}
                 <circle
                   className={isSelected ? 'node-circle selected' : isRelated ? 'node-circle related' : 'node-circle'}
                   cx={0}
@@ -144,6 +156,9 @@ export function TreeView({
                   fill={nodeColor(node.data)}
                   r={node.data.type === 'skill' ? 9 : 11}
                 />
+                {markers && node.data.skillId && (
+                  <SkillMarker r={4.5} status={markers.status(node.data.skillId)} x={8} y={-8} />
+                )}
                 {node.hasChildren ? (
                   <text className="node-glyph" dy="0.35em" textAnchor="middle" x={0}>
                     {isExpanded ? '−' : '+'}
@@ -151,6 +166,7 @@ export function TreeView({
                 ) : null}
                 <text className="node-label" dy="0.35em" x={node.depth === 0 ? -18 : 18} textAnchor={node.depth === 0 ? 'end' : 'start'}>
                   {label}
+                  {totals && <tspan className="node-totals"> {totals}</tspan>}
                 </text>
               </g>
             );

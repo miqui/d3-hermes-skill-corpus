@@ -10,11 +10,14 @@ import {
   zoomIdentity,
   type HierarchyRectangularNode,
 } from 'd3';
+import type { SkillMarkers } from '../lib/skillStatus.mjs';
 import type { CorpusNode } from '../types';
+import { markerNote, paintMarkers } from './SkillMarker';
 
 type SunburstViewProps = {
   tree: CorpusNode;
   highlightedSkillIds: Set<string>;
+  markers: SkillMarkers | null; // null when switched off
   selectedSkillId: string | null;
   onSelectSkill: (skillId: string) => void;
 };
@@ -39,6 +42,7 @@ function truncate(value: string, max = 20) {
 
 export function SunburstView({
   highlightedSkillIds,
+  markers,
   onSelectSkill,
   selectedSkillId,
   tree,
@@ -56,6 +60,9 @@ export function SunburstView({
   selectedSkillIdRef.current = selectedSkillId;
   const highlightedSkillIdsRef = useRef(highlightedSkillIds);
   highlightedSkillIdsRef.current = highlightedSkillIds;
+  const markersRef = useRef(markers);
+  markersRef.current = markers;
+  const applyMarkersRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -117,7 +124,7 @@ export function SunburstView({
       .innerRadius((d) => d.y0 * radius)
       .outerRadius((d) => Math.max(d.y0 * radius, d.y1 * radius - 2));
 
-    const arcVisible = (d: ArcCoords) => d.y1 <= visibleRings + 1 && d.y0 >= 1 && d.x1 > d.x0;
+    const arcVisible = (d: ArcCoords) => d.y1 <= visibleRings + 1 && d.y0 >= 1 && d.x1 - d.x0 > 1e-6;
     const labelVisible = (d: ArcCoords) =>
       d.y1 <= visibleRings + 1 && d.y0 >= 1 && (d.y1 - d.y0) * (d.x1 - d.x0) > 0.04;
     const labelTransform = (d: ArcCoords) => {
@@ -137,9 +144,10 @@ export function SunburstView({
         node.data.type === 'skill'
           ? node.data.description ?? 'skill'
           : `${node.value ?? 0} skill${(node.value ?? 0) === 1 ? '' : 's'}`;
-      tooltip.innerHTML = `<strong></strong><span></span>`;
+      tooltip.innerHTML = `<strong></strong><span></span><span class="tooltip-status"></span>`;
       tooltip.querySelector('strong')!.textContent = node.data.name;
       tooltip.querySelector('span')!.textContent = detail;
+      tooltip.querySelector('.tooltip-status')!.textContent = markerNote(markersRef.current, node.data);
       tooltip.style.left = `${Math.min(event.clientX - bounds.left + 14, width - 220)}px`;
       tooltip.style.top = `${event.clientY - bounds.top + 14}px`;
       tooltip.style.opacity = '1';
@@ -193,6 +201,22 @@ export function SunburstView({
       .attr('fill-opacity', (d) => Number(labelVisible(d.current)))
       .attr('transform', (d) => labelTransform(d.current))
       .text((d) => truncate(d.data.name));
+
+    // At the outer edge: in the middle of a narrow arc, in the corner of a wide one, clear of its name.
+    const markerTransform = (d: ArcCoords) => {
+      const distance = d.y1 * radius - 9;
+      const size = Math.max(1.4, Math.min(4.5, (d.x1 - d.x0) * distance * 0.36));
+      const angle = (Math.max((d.x0 + d.x1) / 2, d.x1 - (size + 4) / distance) * 180) / Math.PI;
+      return `rotate(${angle - 90}) translate(${distance},0) scale(${size})`;
+    };
+    const marker = g
+      .append('g')
+      .attr('pointer-events', 'none')
+      .selectAll<SVGPathElement, SunburstNode>('path')
+      .data((root.descendants() as SunburstNode[]).filter((d) => d.data.skillId))
+      .join('path')
+      .attr('opacity', (d) => Number(arcVisible(d.current)))
+      .attr('transform', (d) => markerTransform(d.current));
 
     const centerTarget = g
       .append('circle')
@@ -254,6 +278,12 @@ export function SunburstView({
         .transition(transition as never)
         .attr('fill-opacity', (d) => Number(labelVisible(d.target!)))
         .attrTween('transform', (d) => () => labelTransform(d.current));
+
+      marker
+        .filter((d) => arcVisible(d.current) || arcVisible(d.target!))
+        .transition(transition as never)
+        .attr('opacity', (d) => Number(arcVisible(d.target!)))
+        .attrTween('transform', (d) => () => markerTransform(d.current));
     };
 
     path.on('click', (_event, d) => {
@@ -280,8 +310,13 @@ export function SunburstView({
     applyHighlight();
     applyHighlightRef.current = applyHighlight;
 
+    const applyMarkers = () => paintMarkers(marker, markersRef.current, (node) => node.data.skillId);
+    applyMarkers();
+    applyMarkersRef.current = applyMarkers;
+
     return () => {
       applyHighlightRef.current = null;
+      applyMarkersRef.current = null;
       resetViewportRef.current = null;
       svg.selectAll('*').interrupt().remove();
       svg.on('.zoom', null);
@@ -291,6 +326,10 @@ export function SunburstView({
   useEffect(() => {
     applyHighlightRef.current?.();
   }, [highlightedSkillIds, selectedSkillId]);
+
+  useEffect(() => {
+    applyMarkersRef.current?.();
+  }, [markers]);
 
   return (
     <div className="sunburst-wrapper" ref={containerRef}>
