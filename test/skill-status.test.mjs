@@ -12,8 +12,8 @@ const tried = { othersUsedSince: FAIR_CHANCE };
 const untried = { othersUsedSince: FAIR_CHANCE - 1 };
 const snapshot = {
   profiles: [
-    { id: 'dev', skills: { a: { uses: 1, lastUsed: '2026-06-30' }, b: tried, c: { disabled: true, uses: 9 }, d: { disabled: true } } },
-    { id: 'sre', skills: { a: untried, b: untried, c: untried, e: { othersUsedSince: 0 } } },
+    { id: 'dev', installed: 100, skills: { a: { uses: 1, lastUsed: '2026-06-30' }, b: tried, c: { disabled: true, uses: 9 }, d: { disabled: true } } },
+    { id: 'sre', installed: 100, skills: { a: untried, b: untried, c: untried, e: { othersUsedSince: 0 } } },
   ],
 };
 
@@ -23,6 +23,13 @@ test('status: an installed skill only counts as unused after a fair chance', () 
   assert.deepEqual(inProfile('dev'), ['used', 'unused', 'disabled', 'absent', 'absent']);
   assert.deepEqual(inProfile('sre'), ['untried', 'untried', 'untried', 'untried', 'absent']);
   assert.equal(markers.describe('e', 'sre'), 'Installed in sre, too early to judge: no other skills used since');
+});
+
+test('status: a small profile can give a fair chance too', () => {
+  const statusAfter = (othersUsedSince, installed) =>
+    createMarkers({ profiles: [{ id: 'qa', installed, skills: { a: { othersUsedSince } } }] }, 'qa').status('a');
+  assert.deepEqual([3, 4].map((others) => statusAfter(others, 8)), ['untried', 'unused']);
+  assert.deepEqual([0, 1].map((others) => statusAfter(others, 3)), ['untried', 'unused']);
 });
 
 test('status: over all profiles, the strongest evidence wins', () => {
@@ -94,6 +101,7 @@ test('readProfileSkills: follows the Hermes rules for installed and disabled ski
     history: 'recorded',
     totalUses: 2,
     lastUsed: '2026-06-30',
+    installed: 5,
     outsideCorpus: 1,
     skills: {
       'devops/argo': { othersUsedSince: 0 },

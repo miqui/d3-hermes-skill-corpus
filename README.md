@@ -141,7 +141,7 @@ Every view can mark what your own Hermes profiles do with a skill. Choose one pr
 | Grey crossed ring | Disabled in the profile's `config.yaml` |
 | None | Not installed |
 
-A missing use only means something if the profile is really in use. So a skill stays "too early to judge" until at least 10 other skills have been used in that profile since it was added, or since an update replaced its file. History copied by cloning a profile is not counted. The totals and last use of each profile are shown above the diagram. As you use a profile, take a new snapshot and its markers catch up.
+A missing use only means something if the profile is really in use. So a skill stays "too early to judge" until at least 10 other skills (in a small profile, half of its other skills) have been used in that profile since it was added, or since an update replaced its file. History copied by cloning a profile is not counted. The totals and last use of each profile are shown above the diagram. As you use a profile, take a new snapshot and its markers catch up.
 
 With all profiles together, a skill gets the first marker in the table that applies in any profile. The profile fit and fit lanes views always mark each profile separately.
 

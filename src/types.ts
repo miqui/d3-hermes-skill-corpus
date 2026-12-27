@@ -102,6 +102,7 @@ export type ProfileSkills = {
     history: 'recorded' | 'copied' | 'none'; // 'copied': cloned from another profile, so those uses are left out
     totalUses: number; // its own uses of any skill, in the corpus or not
     lastUsed: string; // YYYY-MM-DD, or empty
+    installed: number; // skills in the profile, in the corpus or not
     skills: Record<string, ProfileSkill>; // by corpus skill id
   }[];
 };

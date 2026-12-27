@@ -4,8 +4,10 @@
 export const ALL_PROFILES = '*';
 
 // An installed skill only counts as unused once this many other skills have been used in its profile since it was
-// added. Below that, no recorded use says something about the profile, not about the skill.
+// added. Below that, no recorded use says something about the profile, not about the skill. A small profile needs
+// only half of its other skills, because it may never reach the full number.
 export const FAIR_CHANCE = 10;
+const fairChance = (profile) => Math.min(FAIR_CHANCE, Math.ceil((profile.installed - 1) / 2));
 
 // Over several profiles, the first of these that applies to any of them wins.
 export const STATUSES = ['used', 'unused', 'untried', 'disabled', 'absent'];
@@ -31,7 +33,7 @@ export function statusIn(profile, skillId) {
   if (!entry) return 'absent';
   if (entry.disabled) return 'disabled';
   if (entry.uses > 0) return 'used';
-  return entry.othersUsedSince >= FAIR_CHANCE ? 'unused' : 'untried';
+  return entry.othersUsedSince >= fairChance(profile) ? 'unused' : 'untried';
 }
 
 const times = (count) => (count === 1 ? 'once' : `${count} times`);

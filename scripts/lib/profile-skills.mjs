@@ -156,11 +156,12 @@ export async function readProfileSkills(hermesHome, profileIds, corpusSkills) {
         skills[skillId] = {
           ...(skill.disabled && { disabled: true }),
           // How much of a chance it had: the other skills used since it was added, or replaced by an update.
-          ...(!use && { othersUsedSince: lastUses.filter((time) => time > skill.addedMs).length }),
+          // Not every file system records when a file was created: then nothing can be judged.
+          ...(!use && { othersUsedSince: skill.addedMs > 0 ? lastUses.filter((time) => time > skill.addedMs).length : 0 }),
           ...(use && { uses: use.count, lastUsed: use.last.slice(0, 10) }),
         };
       });
     });
-    return { id, history, totalUses, lastUsed: lastUsed.slice(0, 10), outsideCorpus, skills };
+    return { id, history, totalUses, lastUsed: lastUsed.slice(0, 10), installed: installed.length, outsideCorpus, skills };
   });
 }
