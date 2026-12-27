@@ -10,6 +10,7 @@
     "corpus:generate": "node scripts/generate-corpus.mjs",
     "corpus:publish": "node scripts/publish-corpus.mjs",
     "corpus:pull": "node scripts/pull-corpus.mjs",
+    "profiles:snapshot": "node scripts/snapshot-profile-roles.mjs",
     "serve": "node server.mjs",
     "test": "node --test \"test/**/*.test.mjs\"",
     "docker:start": "npm run corpus:generate -- --source /skills-ro --output /app/data/skills-corpus.json && npm run build && npm run serve"

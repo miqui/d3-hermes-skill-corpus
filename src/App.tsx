@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { hierarchy, tree as d3Tree, type HierarchyNode } from 'd3';
 import { loadCorpus } from './lib/loadCorpus';
+import { loadProfileRoles } from './lib/loadProfileRoles';
+import { scoreProfileFit } from './lib/profileFit.mjs';
 import { buildRelatedLinks } from './lib/skillRelations.mjs';
-import type { CorpusNode, DiagramType, RelatedSkillReference, SkillCorpus, SkillOverlap, SkillRecord, VisibleNode } from './types';
+import type { CorpusNode, DiagramType, ProfileRoles, RelatedSkillReference, SkillCorpus, SkillOverlap, SkillRecord, VisibleNode } from './types';
 import { CirclePackingView } from './components/CirclePackingView';
 import { EdgeBundleView } from './components/EdgeBundleView';
 import { ForceTreeView } from './components/ForceTreeView';
+import { ProfileFitView } from './components/ProfileFitView';
 import { TreeView } from './components/TreeView';
 import { SunburstView } from './components/SunburstView';
 import { DetailsPanel } from './components/DetailsPanel';
@@ -99,6 +102,7 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const [overlaps, setOverlaps] = useState<SkillOverlap[] | null>(null); // null until scored
   const [overlapsFailed, setOverlapsFailed] = useState(false);
+  const [profileRoles, setProfileRoles] = useState<ProfileRoles | null>(null); // null when there is no snapshot
 
   useEffect(() => {
     loadCorpus()
@@ -112,11 +116,21 @@ function App() {
       });
   }, []);
 
+  useEffect(() => {
+    loadProfileRoles().then(setProfileRoles);
+  }, []);
+
   const skillsById = useMemo(() => {
     const map = new Map<string, SkillRecord>();
     corpus?.skills.forEach((skill: SkillRecord) => map.set(skill.id, skill));
     return map;
   }, [corpus]);
+
+  // Scored over the whole corpus, so a search never changes a skill's fit.
+  const profileFit = useMemo(
+    () => (corpus && profileRoles ? scoreProfileFit(corpus.skills, profileRoles.profiles) : null),
+    [corpus, profileRoles],
+  );
 
   const relatedLinks = useMemo(() => (corpus ? buildRelatedLinks(corpus.skills) : []), [corpus]);
 
@@ -301,7 +315,9 @@ function App() {
                     ? 'Search by skill name or tag, then scroll or pinch to zoom, drag to pan, click a group circle to zoom in, click the background to zoom out, or click a skill circle to inspect details.'
                     : diagramType === 'edge-bundle'
                       ? 'Skills sit around the ring by category, and curves join skills that relate to each other. Hover to preview links, click to select, scroll to zoom in on names, drag to pan.'
-                      : 'Search by skill name or tag, then scroll or pinch to zoom, drag to pan, drag nodes to rearrange the layout, click folders to expand or collapse, or click skills to inspect details.'}
+                      : diagramType === 'profile-fit'
+                        ? 'Each cell shows how closely a skill matches a profile’s role description. Open a category to see its skills, or click a profile name to rank skills for it.'
+                        : 'Search by skill name or tag, then scroll or pinch to zoom, drag to pan, drag nodes to rearrange the layout, click folders to expand or collapse, or click skills to inspect details.'}
             </p>
           </div>
 
@@ -341,6 +357,13 @@ function App() {
                 type="button"
               >
                 Skill links
+              </button>
+              <button
+                className={diagramType === 'profile-fit' ? 'active' : ''}
+                onClick={() => setDiagramType('profile-fit')}
+                type="button"
+              >
+                Profile fit
               </button>
             </div>
             <label className="search-field" htmlFor="skill-search">
@@ -389,6 +412,15 @@ function App() {
                 relatedLinks={relatedLinks}
                 selectedSkillId={selectedSkillId}
                 tree={filteredTree}
+              />
+            ) : diagramType === 'profile-fit' ? (
+              <ProfileFitView
+                fitBySkillId={profileFit}
+                onSelectSkill={handleSelectSkill}
+                roles={profileRoles}
+                searching={Boolean(normalizedSearchTerm)}
+                selectedSkillId={selectedSkillId}
+                skills={filteredSkills}
               />
             ) : (
               <ForceTreeView

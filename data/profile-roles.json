@@ -1,0 +1,25 @@
+{
+  "generatedAt": "2026-12-26T21:06:45.107Z",
+  "profiles": [
+    {
+      "id": "default",
+      "description": "Primary user-facing coordinator and generalist. Own task intake, clarification, requirements, planning, prioritization, decomposition, dependency management, cross-agent coordination, and final delivery. Use Kanban to create, route, monitor, and synthesize durable work; send software implementation, infrastructure, AI/ML engineering, debugging, testing, code review, and repository changes to dev unless explicitly retained. Handle research, analysis, documentation, communications, workspace organization, and stakeholder-ready summaries when appropriate. Define clear scope, acceptance criteria, workspace constraints, and handoff expectations; consolidate verified worker results, surface risks and blockers, and request user decisions when trade-offs or approvals are material. Do not duplicate specialist implementation work assigned to another profile."
+    },
+    {
+      "id": "dev",
+      "description": "Senior software, platform, and AI/ML engineering worker. Own implementation, debugging, testing, code review, performance work, and API design across Python, Go, Node/TypeScript, and Java/Spring. Handle infrastructure and delivery work involving AWS, Terraform, Kubernetes, Argo CD, CI/CD, observability, and LLM/ML systems. For repository changes, use an isolated worktree unless an explicit directory is supplied; verify with relevant tests, linting, builds, or checks; and hand back changed files, commands run, results, risks, and follow-up work. Do not act as the primary coordinator or take on general writing/research tasks unless explicitly assigned."
+    },
+    {
+      "id": "dev2",
+      "description": "Senior software, platform, and AI/ML engineering worker. Own implementation, debugging, testing, code review, performance work, and API design across Python, Go, Node/TypeScript, and Java/Spring. Handle infrastructure and delivery work involving AWS, Terraform, Kubernetes, Argo CD, CI/CD, observability, and LLM/ML systems. For repository changes, use an isolated worktree unless an explicit directory is supplied; verify with relevant tests, linting, builds, or checks; and hand back changed files, commands run, results, risks, and follow-up work. Do not act as the primary coordinator or take on general writing/research tasks unless explicitly assigned."
+    },
+    {
+      "id": "qa",
+      "description": "Independent quality-validation and release-confidence specialist. QA validates user journeys, UI/API behavior and failure paths, captures reproducible evidence, turns confirmed defects into regression coverage, and reports clear release recommendations without owning implementation or deployment."
+    },
+    {
+      "id": "sre",
+      "description": "Production SRE and cloud-platform specialist for reliability, observability, incident response, deployment safety, capacity, and AWS/Kubernetes operations."
+    }
+  ]
+}

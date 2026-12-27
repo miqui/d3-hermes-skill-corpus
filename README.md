@@ -12,6 +12,7 @@ Phase 1 local-only MVP for exploring the Hermes skill corpus as an interactive D
 - Supports search/filter by skill name or tag
 - Highlights related skills in the tree when a skill is selected
 - Draws related and overlapping skills across categories in the "Skill links" view (radial edge bundling)
+- Shows how well each skill matches each Hermes profile's role in the "Profile fit" view (matrix heatmap)
 - Lists merge candidates: pairs of skills that look alike, to help avoid skill sprawl
 - Shows a markdown preview for the selected skill body
 - Runs locally with Vite during development
@@ -110,6 +111,24 @@ Then open `http://localhost:5173`.
 
 Overlaps are suggestions to review, not proof of duplication. They are computed in the browser by a background worker when the corpus loads (`src/lib/skillRelations.mjs`); the corpus file is never modified, so this works with any corpus, including one served from S3.
 
+### Choosing skills for a profile
+
+The **Profile fit** view is a grid of skills (rows, grouped by category) and Hermes profiles (columns). A brighter cell means the skill's name, category, tags and description share more distinctive words with that profile's role description. Hover a cell to see the matching words.
+
+- Click a category to open it. Its cells show how many skills are a medium or strong fit, with a bar for the mix.
+- Click a profile name to get a ranked shortlist for that profile.
+- Profiles with the same role text always get the same scores, and are marked as such.
+
+Fit is a word match, not a judgement of quality, and it does not show which skills a profile has installed. A blank row only means that no role description comes close to that skill, not that the skill is unneeded.
+
+Role descriptions come from `data/profile-roles.json`, a snapshot of the `description` field in `~/.hermes/profile.yaml` and `~/.hermes/profiles/*/profile.yaml`. Refresh it after editing a role (this never touches the corpus):
+
+```bash
+npm run profiles:snapshot
+```
+
+Use `-- --hermes-home <path>` to read another Hermes folder. Without the snapshot, only this view is unavailable.
+
 Preview production build locally:
 
 ```bash
@@ -148,6 +167,7 @@ Note that `docker:start` still regenerates the local corpus on boot; with `CORPU
 - `npm run build` — TypeScript check + production build
 - `npm run preview` — Vite preview server
 - `npm run corpus:generate` — generate `data/skills-corpus.json`
+- `npm run profiles:snapshot` — save profile role descriptions to `data/profile-roles.json`
 - `npm run corpus:publish` — validate and upload the corpus to S3 (`latest/` + `archive/<timestamp>/`)
 - `npm run corpus:pull` — download the corpus from S3 into `data/skills-corpus.json`
 - `npm run serve` — serve the built app with Express
