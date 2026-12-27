@@ -2,7 +2,7 @@ import type { Selection } from 'd3';
 import type { CorpusNode, ProfileSkills } from '../types';
 import { ALL_PROFILES, markerPath, STATUSES, type SkillMarkers, type SkillStatus } from '../lib/skillStatus.mjs';
 
-const LABELS: Record<SkillStatus, string> = {
+export const STATUS_LABELS: Record<SkillStatus, string> = {
   used: 'Used',
   unused: 'Installed, never used',
   untried: 'Installed, too early to judge',
@@ -75,7 +75,7 @@ export function MarkerBar({ markers, onScopeChange, snapshot, visibleSkillIds }:
                 <SkillMarker r={5} status={status} />
               </svg>
             )}
-            {LABELS[status]} <strong>{counts[status]}</strong>
+            {STATUS_LABELS[status]} <strong>{counts[status]}</strong>
           </span>
         ))}
       {inScope.length > 0 && (
@@ -83,7 +83,8 @@ export function MarkerBar({ markers, onScopeChange, snapshot, visibleSkillIds }:
           Recorded use:{' '}
           {inScope
             .map((profile) => {
-              const total = profile.totalUses > 0 ? `${profile.totalUses}, last on ${profile.lastUsed}` : 'none of its own';
+              const lastOn = profile.lastUsed ? `, last on ${profile.lastUsed}` : '';
+              const total = profile.totalUses > 0 ? `${profile.totalUses}${lastOn}` : 'none of its own';
               return `${profile.id} ${total}`;
             })
             .join(' · ')}

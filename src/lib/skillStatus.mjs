@@ -41,14 +41,15 @@ const times = (count) => (count === 1 ? 'once' : `${count} times`);
 function describeIn(profile, skillId) {
   const status = statusIn(profile, skillId);
   if (status === 'absent') return `Not installed in ${profile.id}`;
-  if (status === 'disabled') return `Disabled in ${profile.id}`;
+  const { lastUsed, uses } = profile.skills[skillId];
+  const lastOn = lastUsed ? `, last on ${lastUsed}` : '';
+  if (status === 'disabled') return `Disabled in ${profile.id}${uses > 0 ? `, used ${times(uses)} before${lastOn}` : ''}`;
   if (status === 'unused') return `Installed in ${profile.id}, no recorded use`;
   if (status === 'untried') {
     const others = profile.skills[skillId].othersUsedSince || 'no';
     return `Installed in ${profile.id}, too early to judge: ${others} other skill${others === 1 ? '' : 's'} used since`;
   }
-  const { lastUsed, uses } = profile.skills[skillId];
-  return `Used ${times(uses)} in ${profile.id}${lastUsed ? `, last on ${lastUsed}` : ''}`;
+  return `Used ${times(uses)} in ${profile.id}${lastOn}`;
 }
 
 /**

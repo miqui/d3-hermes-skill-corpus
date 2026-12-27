@@ -8,7 +8,7 @@ Phase 1 local-only MVP for exploring the Hermes skill corpus as an interactive D
 
 - Loads Hermes skills from `~/.hermes/skills`
 - Generates an app-consumable JSON corpus into `data/skills-corpus.json`
-- Renders a collapsible tree explorer with a details panel
+- Shows the corpus as a collapsible tree table, with what each Hermes profile has installed and used, next to a details panel
 - Supports search/filter by skill name or tag
 - Highlights related skills in the tree when a skill is selected
 - Draws related and overlapping skills across categories in the "Skill links" view (radial edge bundling)
@@ -105,6 +105,15 @@ Then open `http://localhost:5173`.
 - The details panel includes both metadata and a rendered markdown preview of the skill body.
 - Related skill pills in the details panel can be clicked to jump directly to those skills when they resolve in the corpus.
 
+### Tree table
+
+Every folder and skill, with a column for each Hermes profile. It answers what each profile has, what it really uses, and which skills nobody has installed.
+
+- A skill shows its [marker](#installed-disabled-and-used-markers) and its number of uses in each profile. A folder shows how many of the installed skills were used, such as "26 of 42", or only "42 installed" while it is too early to judge.
+- Click a column name to sort by it. Sorting stays inside each folder. A profile's column puts its most used skills first, then the ones it has installed.
+- **Show** lists only the skills with one status. With all profiles together, a skill that any profile uses counts as used; choose one profile to filter by its own status. "Mark skills in" chooses the profiles: one, all of them, or none for a plain tree.
+- The bar under **Uses** is the share of all uses in the table. Totals follow the search, not the **Show** filter.
+
 ### Zoomable sunburst
 
 - Click a folder, in the chart or in the list beside it, to open it. Its skills then fill the whole circle. Click the centre or a name in the path above the chart to go back up.
@@ -147,7 +156,7 @@ Every view can mark what your own Hermes profiles do with a skill. Choose one pr
 | Grey crossed ring | Disabled in the profile's `config.yaml` |
 | None | Not installed |
 
-A missing use only means something if the profile is really in use. So a skill stays "too early to judge" until at least 10 other skills (in a small profile, half of its other skills) have been used in that profile since it was added, or since an update replaced its file. History copied by cloning a profile is not counted. The totals and last use of each profile are shown above the diagram. As you use a profile, take a new snapshot and its markers catch up.
+A missing use only means something if the profile is really in use. So a skill stays "too early to judge" until at least 10 other skills (in a small profile, half of its other skills) have been used in that profile since it was added, or since an update replaced its file. History copied by cloning a profile is not counted, also after either profile has used the skill again. The totals and last use of each profile are shown above the diagram. As you use a profile, take a new snapshot and its markers catch up.
 
 With all profiles together, a skill gets the first marker in the table that applies in any profile. The profile fit and fit lanes views always mark each profile separately.
 
@@ -157,6 +166,8 @@ With all profiles together, a skill gets the first marker in the table that appl
 
 - `data/profile-roles.json`: the `description` field from `~/.hermes/profile.yaml` and `~/.hermes/profiles/*/profile.yaml`.
 - `data/profile-skills.json`: the installed, disabled and used skills of those profiles. Git ignores it, because it shows how you use Hermes. Skills that are not in the corpus are left out.
+
+Take a snapshot soon after cloning a profile. It records how many uses came with the copy, which cannot be told exactly once both profiles have used the same skill. Without that record, the clone only gets the uses that are certain to be its own. The record is kept when you restore your whole Hermes folder from a backup, but not for a profile that you delete and create again. If the file system does not record when folders were created, nothing shows which profile is the original, so uses that both have in common count for neither.
 
 Run it after editing a role, installing or using skills, or pulling a new corpus, then reload the page:
 

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { readProfileSkills } from '../scripts/lib/profile-skills.mjs';
+import { dropCopiedUses, readProfileSkills } from '../scripts/lib/profile-skills.mjs';
 import { ALL_PROFILES, createMarkers, FAIR_CHANCE, markerPath, STATUSES, usableProfileSkills } from '../src/lib/skillStatus.mjs';
 
 const tried = { othersUsedSince: FAIR_CHANCE };
@@ -42,6 +42,8 @@ test('status: over all profiles, the strongest evidence wins', () => {
   assert.equal(markers.describe('c'), 'Installed, too early to judge in sre. Disabled in dev');
   assert.equal(markers.describe('f'), 'Not installed in any profile');
   assert.equal(markers.describe('a', 'dev'), 'Used once in dev, last on 2026-06-30');
+  assert.equal(markers.describe('c', 'dev'), 'Disabled in dev, used 9 times before');
+  assert.equal(markers.describe('d', 'dev'), 'Disabled in dev');
 });
 
 test('status: with one profile chosen, the others are not marked', () => {
@@ -94,8 +96,9 @@ test('readProfileSkills: follows the Hermes rules for installed and disabled ski
     ['devops/argo', 'argo-workflows'], ['devops/kubernetes', 'kubernetes'], ['x/inner', 'inner'], ['x/old', 'old'],
     ['hermes-agent', 'hermes-agent'], ['x/extra', 'extra'], ['copy/argo', 'argo-workflows'],
   ].map(([id, name]) => ({ id, name }));
-  const [profile] = await readProfileSkills(home, ['default'], corpus);
+  const [{ bornMs, copiedUses, folderMs, ...profile }] = await readProfileSkills(home, ['default'], corpus);
 
+  assert.deepEqual([bornMs, copiedUses], [folderMs, {}]);
   assert.deepEqual(profile, {
     id: 'default',
     history: 'recorded',
@@ -112,28 +115,159 @@ test('readProfileSkills: follows the Hermes rules for installed and disabled ski
   });
 });
 
-test('readProfileSkills: history copied with a cloned profile is not counted, its own later use is', async (t) => {
+const usageRecord = (use_count, last_used_at, created_at) => ({ use_count, last_used_at, created_at });
+/** Profiles are created in this order. `clone` starts with a copy of the skills and history of `dev`. */
+async function clonedProfiles(t) {
   const { home, skill, write } = await hermesHome(t);
-  const corpus = [{ id: 'a', name: 'a' }, { id: 'b', name: 'b' }];
-  const used = (count, last) => ({ use_count: count, last_used_at: last });
-  const original = { a: used(5, '2026-06-01T00:00:00.123456Z'), b: used(3, '2026-06-02T00:00:00.654321Z') };
-  const usage = { dev: original, clone: original, later: { ...original, b: used(4, '2026-07-01T00:00:00.1Z') }, fresh: null };
-  for (const [id, records] of Object.entries(usage)) {
+  const save = (id, records) => write(`profiles/${id}/skills/.usage.json`, JSON.stringify(records));
+  const start = { a: usageRecord(57, '2026-06-01T00:00:00.123456Z', '2026-01-01'), b: usageRecord(3, '2026-06-02T00:00:00.654321Z', '2026-01-02') };
+  for (const id of ['dev', 'clone', 'fresh']) {
     await skill(`profiles/${id}/skills/a`, 'a');
     await skill(`profiles/${id}/skills/b`, 'b');
-    if (records) await write(`profiles/${id}/skills/.usage.json`, JSON.stringify(records));
+    if (id !== 'fresh') await save(id, start);
     await new Promise((resolve) => setTimeout(resolve, 15)); // so that the folders differ in age
   }
+  const corpus = [{ id: 'a', name: 'a' }, { id: 'b', name: 'b' }];
+  const read = async (previous) =>
+    Object.fromEntries((await readProfileSkills(home, ['clone', 'dev', 'fresh'], corpus, previous)).map((profile) => [profile.id, profile]));
+  return { home, read, save, start };
+}
+const LATER = '2999-01-01T00:00:00.1Z';
+const uses = ({ history, totalUses, skills }) => [history, totalUses, skills.a.uses ?? 0, skills.b.uses ?? 0];
 
-  const [clone, dev, fresh, later] = await readProfileSkills(home, ['clone', 'dev', 'fresh', 'later'], corpus);
-  assert.deepEqual([dev.history, dev.totalUses], ['recorded', 8]);
-  assert.deepEqual([clone.history, clone.totalUses, clone.skills], ['copied', 0, { a: { othersUsedSince: 0 }, b: { othersUsedSince: 0 } }]);
-  assert.deepEqual([fresh.history, fresh.totalUses, fresh.skills], ['none', 0, { a: { othersUsedSince: 0 }, b: { othersUsedSince: 0 } }]);
+test('readProfileSkills: history copied with a cloned profile is not counted', async (t) => {
+  const { read } = await clonedProfiles(t);
+  const { clone, dev, fresh } = await read();
+  assert.deepEqual(uses(dev), ['recorded', 60, 57, 3]);
+  assert.deepEqual(uses(clone), ['copied', 0, 0, 0]);
+  assert.deepEqual(clone.skills, { a: { othersUsedSince: 0 }, b: { othersUsedSince: 0 } });
+  assert.deepEqual(clone.copiedUses, { '2026-01-01': 57, '2026-01-02': 3 });
+  assert.deepEqual([...uses(fresh), fresh.skills], ['none', 0, 0, 0, { a: { othersUsedSince: 0 }, b: { othersUsedSince: 0 } }]);
+});
 
-  await write('profiles/dev/skills/.usage.json', JSON.stringify({ a: used(5, '2999-01-01T00:00:00.1Z') }));
-  const [active] = await readProfileSkills(home, ['dev'], corpus);
-  assert.deepEqual(active.skills.b, { othersUsedSince: 1 }); // here before that use
-  assert.deepEqual([later.history, later.skills], ['recorded', { a: { othersUsedSince: 0 }, b: { uses: 4, lastUsed: '2026-07-01' } }]);
+test('readProfileSkills: a clone gets no uses when the original profile uses the skill again', async (t) => {
+  const { read, save, start } = await clonedProfiles(t);
+  await save('dev', { ...start, a: usageRecord(58, LATER, '2026-01-01') });
+  const { clone, dev } = await read();
+  assert.deepEqual(uses(dev), ['recorded', 61, 58, 3]);
+  assert.deepEqual(uses(clone), ['copied', 0, 0, 0]);
+  assert.deepEqual(dev.skills.b, { uses: 3, lastUsed: '2026-06-02' });
+});
+
+test('readProfileSkills: a clone only gets the uses it made itself', async (t) => {
+  const { read, save, start } = await clonedProfiles(t);
+  const before = Object.values(await read());
+  await save('clone', { ...start, a: usageRecord(59, LATER, '2026-01-01') });
+  const { clone } = await read();
+  assert.deepEqual(uses(clone), ['recorded', 2, 2, 0]);
+  assert.deepEqual(clone.skills.b, { othersUsedSince: 1 });
+
+  // Once both have moved on, only an earlier snapshot knows where the clone started. Without one: the provable minimum.
+  await save('dev', { ...start, a: usageRecord(70, LATER, '2026-01-01') });
+  assert.deepEqual(uses((await read(before)).clone), ['recorded', 2, 2, 0]);
+  assert.deepEqual(uses((await read()).clone), ['recorded', 1, 1, 0]);
+  await save('dev', { ...start, a: usageRecord(58, LATER, '2026-01-01') });
+  assert.deepEqual(uses((await read()).clone), ['recorded', 2, 2, 0]);
+});
+
+test('readProfileSkills: the snapshot remembers copied uses of a skill that left the corpus or the profile', async (t) => {
+  const { home, save, start } = await clonedProfiles(t);
+  const read = (ids, previous) => readProfileSkills(home, ['dev', 'clone'], ids.map((id) => ({ id, name: id })), previous);
+  const first = await read(['a', 'b']);
+  await save('dev', { ...start, a: usageRecord(70, LATER, '2026-01-01') });
+  await save('clone', { ...start, a: usageRecord(59, LATER, '2026-01-01') });
+  const second = await read(['b'], first);
+  assert.equal(second[1].totalUses, 2);
+  await fs.rm(path.join(home, 'profiles/clone/skills/a'), { recursive: true });
+  assert.equal((await read(['b'], second))[1].totalUses, 2);
+});
+
+const EARLY = '2026-06-01T00:00:00Z';
+const day = (date) => Date.parse(date);
+/** Profiles as [id, date of its folder or 0, uses of one skill, last use, creation date of that record]. */
+function count(profiles, previous = []) {
+  const list = profiles.map(([id, folder, uses, last, created = '2026-01-01']) => ({
+    id, folderMs: folder && day(folder), uses: new Map(uses > 0 ? [['a', { count: uses, last, created }]] : []),
+  }));
+  dropCopiedUses(list, previous);
+  return Object.assign(list, { own: Object.fromEntries(list.map(({ id, totalUses }) => [id, totalUses])) });
+}
+
+test('dropCopiedUses: a restored backup keeps what the snapshot knows, whatever the age of the new folders', () => {
+  const before = count([['dev', '2026-05-01', 57, EARLY], ['clone', '2026-07-01', 57, EARLY]]);
+  assert.deepEqual(before.own, { dev: 57, clone: 0 });
+  // Both used the skill in August. The backup was restored in October, and the clone happened to be restored first.
+  const uses = [[70, '2026-08-03T00:00:00Z'], [59, '2026-08-02T00:00:00Z']];
+  const restored = [['dev', '2026-10-02', ...uses[0]], ['clone', '2026-10-01', ...uses[1]]];
+  const after = count(restored, before);
+  assert.deepEqual(after.own, { dev: 70, clone: 2 });
+  assert.deepEqual(count(restored, after).own, { dev: 70, clone: 2 }); // and in the snapshots after that
+});
+
+test('dropCopiedUses: another profile with the same name does not inherit saved counts', () => {
+  const before = count([['dev', '2026-05-01', 57, EARLY], ['clone', '2026-07-01', 57, EARLY]]);
+  // In another Hermes folder.
+  assert.deepEqual(count([['clone', '2026-03-01', 60, EARLY, '2026-02-02']], before).own, { clone: 60 });
+  // Deleted and created again, with its own history or as a new clone, before and after either is used again.
+  const dev = ['dev', '2026-05-01', 70, '2026-08-01T00:00:00Z'];
+  const recreated = (...record) => count([dev, ['clone', '2026-09-01', ...record]], before).own.clone;
+  assert.equal(recreated(60, '2026-10-01T00:00:00Z', '2026-09-02'), 60);
+  assert.equal(recreated(70, '2026-08-01T00:00:00Z'), 0);
+  assert.equal(recreated(71, '2026-10-01T00:00:00Z'), 1);
+});
+
+test('dropCopiedUses: uses of a skill that was unused at the last snapshot all count', () => {
+  const folders = { dev: '2026-05-01', clone: '2026-07-01' };
+  const at = (dev, clone, previous) =>
+    count([['dev', folders.dev, dev, dev ? '2026-09-02T00:00:00Z' : ''], ['clone', folders.clone, clone, clone ? '2026-09-01T00:00:00Z' : '']], previous);
+  for (const first of [at(0, 0), at(0, 1)]) assert.deepEqual(at(5, 3, first).own, { dev: 5, clone: 3 });
+  // A saved 0 proves nothing about an original that the snapshot did not cover yet.
+  const alone = count([['clone', folders.clone, 58, LATER]]);
+  assert.deepEqual(count([['dev', folders.dev, 57, EARLY], ['clone', folders.clone, 59, LATER]], alone).own, { dev: 57, clone: 2 });
+});
+
+test('dropCopiedUses: without folder dates, only uses no other profile can account for count, in any order', () => {
+  const inEveryOrder = (expected, previous, ...profiles) => {
+    assert.deepEqual(count(profiles, previous).own, expected);
+    assert.deepEqual(count([...profiles].reverse(), previous).own, expected);
+  };
+  inEveryOrder({ dev: 1, clone: 0 }, [], ['dev', 0, 58, LATER], ['clone', 0, 57, EARLY]);
+  inEveryOrder({ dev: 1, clone: 0 }, [], ['dev', '2026-05-01', 58, LATER], ['clone', 0, 57, EARLY]);
+  inEveryOrder({ dev: 1, clone: 0 }, [], ['dev', '2026-05-01', 58, LATER], ['clone', '2026-05-01', 57, EARLY]);
+  inEveryOrder({ dev: 0, clone: 0 }, [], ['dev', 0, 57, EARLY], ['clone', 0, 57, EARLY]);
+  inEveryOrder({ dev: 57, other: 4 }, [], ['dev', 0, 57, EARLY], ['other', 0, 4, LATER, '2026-08-01']);
+  // From the first snapshot on, both count normally.
+  const before = count([['dev', 0, 57, EARLY], ['clone', 0, 57, EARLY]]);
+  inEveryOrder({ dev: 13, clone: 2 }, before, ['dev', 0, 70, LATER], ['clone', 0, 59, '2999-01-02T00:00:00Z']);
+});
+
+test('readProfileSkills: two profiles that use the same skill on their own both count', async (t) => {
+  const { read, save } = await clonedProfiles(t);
+  await save('fresh', { a: usageRecord(4, LATER, '2026-08-01') });
+  const { dev, fresh } = await read();
+  assert.deepEqual([uses(dev), uses(fresh)], [['recorded', 60, 57, 3], ['recorded', 4, 4, 0]]);
+  // Its history can be older than its folder, for example after moving to a new computer.
+  await save('fresh', { a: usageRecord(4, '2026-05-12T00:00:00Z', '2026-05-01') });
+  assert.deepEqual(uses((await read()).fresh), ['recorded', 4, 4, 0]);
+});
+
+test('profiles:snapshot: the next snapshot remembers how many uses a clone started with', async (t) => {
+  const { home, save, start } = await clonedProfiles(t);
+  for (const id of ['dev', 'clone']) await fs.writeFile(path.join(home, 'profiles', id, 'profile.yaml'), 'description: Developer\n');
+  const file = (name) => path.join(home, name);
+  await fs.writeFile(file('corpus.json'), JSON.stringify({ skills: [{ id: 'a', name: 'a' }, { id: 'b', name: 'b' }] }));
+  const snapshot = async () => {
+    const options = ['--hermes-home', home, '--corpus', file('corpus.json'), '--output', file('roles.json'), '--skills-output', file('skills.json')];
+    await promisify(execFile)(process.execPath, ['scripts/snapshot-profile-roles.mjs', ...options]);
+    return JSON.parse(await fs.readFile(file('skills.json'), 'utf8')).profiles.find(({ id }) => id === 'clone');
+  };
+  assert.equal((await snapshot()).copiedUses['2026-01-01'], 57);
+  await save('dev', { ...start, a: usageRecord(90, LATER, '2026-01-01') });
+  await save('clone', { ...start, a: usageRecord(61, LATER, '2026-01-01') });
+  for (let run = 0; run < 2; run += 1) { // it passes the number on
+    const { copiedUses, skills } = await snapshot();
+    assert.deepEqual([skills.a, copiedUses['2026-01-01']], [{ uses: 4, lastUsed: '2999-01-01' }, 57]);
+  }
 });
 
 test('profiles:snapshot: writes both files, leaves the corpus alone and keeps private skill names out', async (t) => {
@@ -141,6 +275,7 @@ test('profiles:snapshot: writes both files, leaves the corpus alone and keeps pr
   await write('profile.yaml', 'description: Coordinator\n');
   await skill('skills/a', 'a');
   await skill('skills/secret-project', 'secret-project');
+  await write('skills/.usage.json', JSON.stringify({ 'secret-project': usageRecord(3, EARLY, '2026-01-01') }));
   const corpusText = JSON.stringify({ skills: [{ id: 'a', name: 'a' }] });
   await write('corpus.json', corpusText);
   const file = (name) => path.join(home, name);
