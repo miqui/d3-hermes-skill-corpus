@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-26T21:06:45.107Z",
+  "generatedAt": "2026-12-27T02:37:15.822Z",
   "profiles": [
     {
       "id": "default",
@@ -7,10 +7,6 @@
     },
     {
       "id": "dev",
-      "description": "Senior software, platform, and AI/ML engineering worker. Own implementation, debugging, testing, code review, performance work, and API design across Python, Go, Node/TypeScript, and Java/Spring. Handle infrastructure and delivery work involving AWS, Terraform, Kubernetes, Argo CD, CI/CD, observability, and LLM/ML systems. For repository changes, use an isolated worktree unless an explicit directory is supplied; verify with relevant tests, linting, builds, or checks; and hand back changed files, commands run, results, risks, and follow-up work. Do not act as the primary coordinator or take on general writing/research tasks unless explicitly assigned."
-    },
-    {
-      "id": "dev2",
       "description": "Senior software, platform, and AI/ML engineering worker. Own implementation, debugging, testing, code review, performance work, and API design across Python, Go, Node/TypeScript, and Java/Spring. Handle infrastructure and delivery work involving AWS, Terraform, Kubernetes, Argo CD, CI/CD, observability, and LLM/ML systems. For repository changes, use an isolated worktree unless an explicit directory is supplied; verify with relevant tests, linting, builds, or checks; and hand back changed files, commands run, results, risks, and follow-up work. Do not act as the primary coordinator or take on general writing/research tasks unless explicitly assigned."
     },
     {
