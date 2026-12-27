@@ -243,7 +243,7 @@ input {
   color: #e2e8f0;
 }
 
-.sunburst-wrapper,
+.sunburst-chart,
 .circle-pack-wrapper,
 .force-tree-wrapper,
 .edge-bundle-wrapper {
@@ -281,9 +281,169 @@ input {
   cursor: grabbing;
 }
 
+.sunburst-chart {
+  border: none;
+  border-radius: 0;
+  background: none;
+}
+
+.sunburst-wrapper {
+  container-type: inline-size;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  background: rgba(2, 6, 23, 0.5);
+}
+
+.sunburst-bar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  font-size: 0.85rem;
+}
+
+.sunburst-bar nav {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #94a3b8;
+}
+
+.sunburst-bar nav button {
+  padding: 2px 0;
+  border: none;
+  background: none;
+  color: #93c5fd;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sunburst-bar nav button:hover {
+  text-decoration: underline;
+}
+
+.sunburst-bar nav strong {
+  color: #e2e8f0;
+}
+
+.sunburst-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 250px;
+}
+
+.sunburst-list {
+  display: flex;
+  flex-direction: column;
+  height: clamp(480px, 62vh, 720px);
+  border-left: 1px solid rgba(148, 163, 184, 0.12);
+  font-size: 0.82rem;
+}
+
+.sunburst-list p {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 10px 12px;
+  color: #94a3b8;
+}
+
+.sunburst-list p strong {
+  color: #e2e8f0;
+}
+
+.sunburst-list ul {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 6px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.sunburst-list li button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 5px 6px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: #cbd5e1;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sunburst-list li button:hover,
+.sunburst-list li button[data-hovered] {
+  background: rgba(148, 163, 184, 0.18);
+  color: #f8fafc;
+}
+
+.sunburst-list li button.related {
+  color: #fde68a;
+}
+
+.sunburst-list li button[aria-current] {
+  background: rgba(99, 102, 241, 0.35);
+  color: #f8fafc;
+  font-weight: 600;
+}
+
+.sunburst-list li svg {
+  flex: none;
+}
+
+.sunburst-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin: 0 1px;
+  border-radius: 3px;
+}
+
+.sunburst-item-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sunburst-item-count {
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+}
+
+@container (max-width: 620px) {
+  .sunburst-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sunburst-chart {
+    height: min(100cqw, 480px);
+  }
+
+  .sunburst-list {
+    height: 260px;
+    border-top: 1px solid rgba(148, 163, 184, 0.12);
+    border-left: none;
+  }
+}
+
 .sunburst-arc {
   stroke: rgba(2, 6, 23, 0.9);
-  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  cursor: pointer;
+}
+
+.sunburst-arc:hover,
+.sunburst-arc.hovered {
+  fill-opacity: 1;
 }
 
 .sunburst-arc.selected {
@@ -297,25 +457,28 @@ input {
   filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.38));
 }
 
+.sunburst-labels {
+  stroke: rgba(2, 6, 23, 0.7);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  text-anchor: middle;
+}
+
 .sunburst-label {
-  fill: #e2e8f0;
-  font-size: 11px;
+  fill: #f1f5f9;
+  paint-order: stroke; /* the dark edge keeps names readable on the light arcs */
   user-select: none;
 }
 
 .sunburst-center-label {
   fill: #e2e8f0;
-  font-size: 0.95rem;
   font-weight: 600;
 }
 
 .sunburst-center-sub {
   fill: #94a3b8;
-  font-size: 0.78rem;
-  font-weight: 400;
 }
 
-.sunburst-legend,
 .circle-pack-legend {
   position: absolute;
   top: 12px;
@@ -327,11 +490,15 @@ input {
   color: #94a3b8;
 }
 
-.sunburst-reset,
 .circle-pack-reset {
   position: absolute;
   top: 10px;
   right: 10px;
+}
+
+.sunburst-reset,
+.circle-pack-reset {
+  flex: none;
   padding: 6px 10px;
   border: 1px solid rgba(148, 163, 184, 0.22);
   border-radius: 8px;
